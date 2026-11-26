@@ -1,0 +1,141 @@
+using UnityEngine;
+
+namespace MagicalLocomotion
+{
+    /// <summary>
+    /// The eight elements of the magic system. The order is the clockwise order on the
+    /// hand-drawn wheel (Electricity on top, then Fire, Light, Earth, Nature, Water, Darkness, Air).
+    /// </summary>
+    public enum MagicElement
+    {
+        Electricity = 0,
+        Fire = 1,
+        Light = 2,
+        Earth = 3,
+        Nature = 4,
+        Water = 5,
+        Darkness = 6,
+        Air = 7,
+    }
+
+    /// <summary>
+    /// Static description of one element: look (colours from the painted wheel) and the
+    /// "movement components" from the slides (speed, steadiness, weight).
+    /// These stats are what a later composite spell (2, 4, 6 or 8 elements) would blend.
+    /// </summary>
+    public sealed class ElementInfo
+    {
+        public MagicElement Element;
+        public string DisplayName;
+        public string MovementName;
+        public string Description;   // one line, shown on the wheel
+        public string CastHint;      // what the trigger does
+        public Color Color;          // disc colour
+        public Color GlyphColor;     // symbol colour painted on the disc
+        public Color GlowColor;      // particles / light / staff orb
+
+        [Range(0, 1)] public float Speed;       // relative top speed
+        [Range(0, 1)] public float Steadiness;  // 1 = perfectly predictable, 0 = chaotic
+        public float GravityScale;              // weight while this element is active
+        public bool AdditiveFx = true;          // false for darkness (dark smoke needs alpha blending)
+    }
+
+    public static class ElementDatabase
+    {
+        public const int Count = 8;
+
+        static readonly ElementInfo[] Infos =
+        {
+            new ElementInfo
+            {
+                Element = MagicElement.Electricity, DisplayName = "Electricity", MovementName = "Lightning Blink",
+                Description = "Snap from point to point along a bolt.",
+                CastHint = "Hold trigger to aim the bolt, release to blink",
+                Color = Hex(0xF2D64B), GlyphColor = Hex(0x6E7183), GlowColor = Hex(0xFFE66B),
+                Speed = 1.0f, Steadiness = 0.25f, GravityScale = 1f,
+            },
+            new ElementInfo
+            {
+                Element = MagicElement.Fire, DisplayName = "Fire", MovementName = "Blaze Dash",
+                Description = "Explosive bursts of speed, hard to steer.",
+                CastHint = "Pull trigger to dash where the staff points (3 charges)",
+                Color = Hex(0xE8578A), GlyphColor = Hex(0xE7C77A), GlowColor = Hex(0xFF7A45),
+                Speed = 0.85f, Steadiness = 0.5f, GravityScale = 1f,
+            },
+            new ElementInfo
+            {
+                Element = MagicElement.Light, DisplayName = "Light", MovementName = "Radiant Beam",
+                Description = "Ride a perfectly straight beam of light.",
+                CastHint = "Hold trigger to cast a beam and glide along it",
+                Color = Hex(0xF6EBCB), GlyphColor = Hex(0x5A4636), GlowColor = Hex(0xFFF4C9),
+                Speed = 0.9f, Steadiness = 1.0f, GravityScale = 1f,
+            },
+            new ElementInfo
+            {
+                Element = MagicElement.Earth, DisplayName = "Earth", MovementName = "Stone Leap",
+                Description = "Heavy, grounded and rock steady.",
+                CastHint = "Hold trigger to charge, release to launch on a stone pillar",
+                Color = Hex(0xEE9A6E), GlyphColor = Hex(0xB9C8D8), GlowColor = Hex(0xF2B27C),
+                Speed = 0.35f, Steadiness = 1.0f, GravityScale = 1.6f,
+            },
+            new ElementInfo
+            {
+                Element = MagicElement.Nature, DisplayName = "Nature", MovementName = "Verdant Vine",
+                Description = "Swing on living vines.",
+                CastHint = "Pull trigger to grow a vine, hold to swing, release to fling",
+                Color = Hex(0x146257), GlyphColor = Hex(0xE2C27A), GlowColor = Hex(0x8BE07A),
+                Speed = 0.7f, Steadiness = 0.7f, GravityScale = 1f,
+            },
+            new ElementInfo
+            {
+                Element = MagicElement.Water, DisplayName = "Water", MovementName = "Tidal Glide",
+                Description = "Flow with momentum, like surfing a current.",
+                CastHint = "Hold trigger to ride a growing wave",
+                Color = Hex(0x2B3D73), GlyphColor = Hex(0xE9EDF5), GlowColor = Hex(0x6FC6FF),
+                Speed = 0.65f, Steadiness = 0.8f, GravityScale = 1f,
+            },
+            new ElementInfo
+            {
+                Element = MagicElement.Darkness, DisplayName = "Darkness", MovementName = "Shadow Phase",
+                Description = "Become shadow and drift through solid matter.",
+                CastHint = "Hold trigger to rush. You can only leave the shadow in open space",
+                Color = Hex(0x55205C), GlyphColor = Hex(0xE6E1EE), GlowColor = Hex(0x7A3C8C),
+                Speed = 0.4f, Steadiness = 0.9f, GravityScale = 0f, AdditiveFx = false,
+            },
+            new ElementInfo
+            {
+                Element = MagicElement.Air, DisplayName = "Air", MovementName = "Zephyr Flight",
+                Description = "Weightless flight and gentle floating.",
+                CastHint = "Hold trigger to fly where the staff points",
+                Color = Hex(0xB9BCCB), GlyphColor = Hex(0xF4F5FA), GlowColor = Hex(0xDDEBFF),
+                Speed = 0.6f, Steadiness = 0.6f, GravityScale = 0.2f,
+            },
+        };
+
+        public static ElementInfo Get(MagicElement e) => Infos[(int)e];
+        public static ElementInfo Get(int index) => Infos[Mod(index, Count)];
+
+        public static int Mod(int a, int n) => ((a % n) + n) % n;
+
+        public static Color Hex(int rgb)
+        {
+            return new Color(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1f);
+        }
+    }
+
+    /// <summary>Pastel palette taken from the slide deck background gradient.</summary>
+    public static class MagicPalette
+    {
+        public static readonly Color SkyBlue = ElementDatabase.Hex(0xC3E9FF);
+        public static readonly Color Butter = ElementDatabase.Hex(0xFFF6A8);
+        public static readonly Color Peach = ElementDatabase.Hex(0xFAD8C6);
+        public static readonly Color Pink = ElementDatabase.Hex(0xF3C6E6);
+        public static readonly Color Lavender = ElementDatabase.Hex(0xF4DCFF);
+        public static readonly Color Mist = ElementDatabase.Hex(0xF7F6FD);
+        public static readonly Color Mint = ElementDatabase.Hex(0xDDF7E3);
+        public static readonly Color Cream = ElementDatabase.Hex(0xF4EAD2);
+        public static readonly Color Gold = ElementDatabase.Hex(0xE2C27A);
+        public static readonly Color Silver = ElementDatabase.Hex(0xB7B9C6);
+        public static readonly Color Plum = ElementDatabase.Hex(0x3B2A40);
+    }
+}
