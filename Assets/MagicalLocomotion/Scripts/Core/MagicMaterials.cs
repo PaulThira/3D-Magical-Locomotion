@@ -39,6 +39,33 @@ namespace MagicalLocomotion
             return m;
         }
 
+        static readonly System.Collections.Generic.Dictionary<string, Material> shared = new System.Collections.Generic.Dictionary<string, Material>();
+
+        /// <summary>Lit material shared by everything with the same colour (keeps material count low).</summary>
+        public static Material LitShared(Color color, float smoothness = 0.2f)
+        {
+            string key = "L" + ColorUtility.ToHtmlStringRGBA(color) + smoothness.ToString("F2");
+            if (shared.TryGetValue(key, out var m) && m != null) return m;
+            return shared[key] = Lit(color, smoothness);
+        }
+
+        /// <summary>
+        /// Forgets shared materials and textures so the next build creates fresh ones
+        /// (used by the editor before baking a scene into its own asset folder).
+        /// </summary>
+        public static void ResetGenerated()
+        {
+            shared.Clear();
+            softDot = null;
+        }
+
+        public static Material GlowShared(Color color, float intensity)
+        {
+            string key = "G" + ColorUtility.ToHtmlStringRGBA(color) + intensity.ToString("F2");
+            if (shared.TryGetValue(key, out var m) && m != null) return m;
+            return shared[key] = Glow(color, intensity);
+        }
+
         public static Material Unlit(Color color)
         {
             var m = new Material(Base(ref unlitBase, "ML_Unlit", CreateUnlitBase));
