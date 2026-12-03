@@ -208,6 +208,21 @@ namespace MagicalLocomotion
         /// <summary>For modes that move with the controller off and find the floor themselves.</summary>
         public void MarkGrounded() => Grounded = true;
 
+        /// <summary>
+        /// Moves the player across the world edge to the opposite side, keeping velocity (and flight).
+        /// Modes that aim at points in the world are restarted, see <see cref="ElementLocomotion.KeepsStateOnWrap"/>.
+        /// </summary>
+        public void WrapTo(Vector3 feet)
+        {
+            bool restart = !active.KeepsStateOnWrap;
+            Vector3 v = Velocity;
+            if (restart) active.Exit();
+            Teleport(feet);
+            Velocity = v;
+            if (restart) active.Enter();
+            Fx.Burst(Rig.BodyCenter, CurrentInfo, 40, 2f);
+        }
+
         public void Teleport(Vector3 feet)
         {
             Rig.TeleportFeetTo(feet);

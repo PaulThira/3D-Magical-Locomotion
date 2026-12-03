@@ -22,6 +22,7 @@ namespace MagicalLocomotion
         bool grounded;
 
         public override bool CanExit => !L.BodyOverlapsWorld();
+        public override bool KeepsStateOnWrap => true; // nothing aimed at the world, stay in shadow form
 
         public override void Enter()
         {

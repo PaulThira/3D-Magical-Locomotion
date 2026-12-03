@@ -31,6 +31,13 @@ namespace MagicalLocomotion
         public virtual void Exit() { }
         public abstract void Tick(float dt);
 
+        /// <summary>
+        /// True if this mode keeps going unchanged when the player is wrapped to the other side of the
+        /// world. False (default): the mode is restarted (Exit + Enter), which cancels casts that aim at
+        /// points in the world (a vine anchor, a beam target, a pillar row) that are now far away.
+        /// </summary>
+        public virtual bool KeepsStateOnWrap => false;
+
         /// <summary>Called when the player's capsule bumps into a collider while this element is active.</summary>
         public virtual void OnControllerHit(ControllerColliderHit hit) { }
 
