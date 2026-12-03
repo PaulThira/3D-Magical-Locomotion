@@ -9,7 +9,7 @@ namespace MagicalLocomotion
     /// </summary>
     public static class SkyAndLight
     {
-        public static Texture2D CreateGradientTexture(int width = 512, int height = 256)
+        public static Texture2D CreateGradientTexture(int width = 2048, int height = 1024)
         {
             var tex = new Texture2D(width, height, TextureFormat.RGBA32, false)
             {
@@ -53,6 +53,10 @@ namespace MagicalLocomotion
                     du = Mathf.Min(du, 1f - du) * 2f;
                     float d = Mathf.Sqrt(du * du + (v - sun.y) * (v - sun.y) * 4f);
                     c = Color.Lerp(c, new Color(1f, 0.98f, 0.9f), Mathf.Exp(-d * d * 60f) * 0.9f + Mathf.Exp(-d * 9f) * 0.15f);
+
+                    // Two pastel moons: a big crescent (like the darkness glyph) and a small pink one.
+                    c = Moon(c, u, v, 0.30f, 0.66f, 0.10f, new Color(0.98f, 0.96f, 1f), 0.45f);
+                    c = Moon(c, u, v, 0.83f, 0.73f, 0.045f, new Color(1f, 0.85f, 0.92f), 0f);
                     c.a = 1f;
                     px[y * width + x] = c;
                 }
@@ -60,6 +64,34 @@ namespace MagicalLocomotion
             tex.SetPixels(px);
             tex.Apply();
             return tex;
+        }
+
+        /// <summary>
+        /// Paints a moon into the equirectangular sky. Radius is in radians; crescent > 0 cuts a
+        /// shadow disc out of the moon (shifted by that fraction of the radius).
+        /// </summary>
+        static Color Moon(Color sky, float u, float v, float mu, float mv, float radius, Color moon, float crescent)
+        {
+            float lat = (v - 0.5f) * Mathf.PI;
+            float du = u - mu;
+            if (du > 0.5f) du -= 1f;
+            if (du < -0.5f) du += 1f;
+            float dlon = du * Mathf.PI * 2f * Mathf.Cos(lat);
+            float dlat = (v - mv) * Mathf.PI;
+            float d = Mathf.Sqrt(dlon * dlon + dlat * dlat);
+
+            const float soft = 0.006f;
+            float disc = 1f - MagicBuild.Smooth01((d - radius + soft) / (soft * 2f));
+            if (crescent > 0f)
+            {
+                float sx = dlon - radius * crescent, sy = dlat - radius * crescent * 0.35f;
+                float ds = Mathf.Sqrt(sx * sx + sy * sy);
+                float shadow = 1f - MagicBuild.Smooth01((ds - radius * 0.92f + soft) / (soft * 2f));
+                disc *= 1f - shadow * 0.85f;
+            }
+            float halo = Mathf.Exp(-Mathf.Max(0f, d - radius) * 18f) * 0.25f;
+            Color result = Color.Lerp(sky, Color.Lerp(sky, Color.white, 0.6f), halo);
+            return Color.Lerp(result, moon, disc);
         }
 
         public static void Apply()

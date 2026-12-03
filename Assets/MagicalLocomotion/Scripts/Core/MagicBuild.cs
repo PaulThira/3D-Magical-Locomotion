@@ -21,17 +21,24 @@ namespace MagicalLocomotion
             if (!keepCollider)
             {
                 var c = go.GetComponent<Collider>();
-                if (c != null) Object.Destroy(c);
+                if (c != null) SafeDestroy(c);
             }
             else if (type == PrimitiveType.Cylinder)
             {
                 // The default capsule collider would give flat platforms a rounded top.
                 var c = go.GetComponent<Collider>();
-                if (c != null) Object.Destroy(c);
+                if (c != null) SafeDestroy(c);
                 var mc = go.AddComponent<MeshCollider>();
                 mc.sharedMesh = go.GetComponent<MeshFilter>().sharedMesh;
             }
             return go;
+        }
+
+        /// <summary>Destroy that also works when building a scene in edit mode.</summary>
+        public static void SafeDestroy(Object o)
+        {
+            if (Application.isPlaying) Object.Destroy(o);
+            else Object.DestroyImmediate(o);
         }
 
         public static LineRenderer Line(string name, Transform parent, Material material, float width, Color color,

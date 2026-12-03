@@ -7,9 +7,15 @@ namespace MagicalLocomotion
     {
         public static Material Grass, Rock, RockDark, Stream, Cloud, WallMat, Pod, Stone, Wood;
 
+        /// <summary>Forces InitMaterials to create fresh materials (editor baking).</summary>
+        public static void ResetMaterials()
+        {
+            Grass = Rock = RockDark = Stream = Cloud = WallMat = Pod = Stone = Wood = null;
+        }
+
         public static void InitMaterials()
         {
-            if (Grass != null) return;
+            if (Grass != null && Rock != null && Wood != null) return;
             Grass = MagicMaterials.Lit(ElementDatabase.Hex(0xD3F1D9), 0.15f);
             Rock = MagicMaterials.Lit(ElementDatabase.Hex(0xC2B0D4), 0.1f);
             RockDark = MagicMaterials.Lit(ElementDatabase.Hex(0x9E8CB4), 0.1f);
@@ -57,7 +63,7 @@ namespace MagicalLocomotion
                 float r = radius * (minR + (0.9f - minR) * (float)rng.NextDouble());
                 Color c = Color.Lerp(MagicPalette.Pink, MagicPalette.Butter, (float)rng.NextDouble());
                 var tuft = MagicBuild.Primitive(PrimitiveType.Sphere, "Tuft", t, new Vector3(Mathf.Cos(a) * r, 0.05f, Mathf.Sin(a) * r),
-                    new Vector3(0.5f, 0.3f, 0.5f) * (0.6f + (float)rng.NextDouble() * 0.6f), MagicMaterials.Lit(c, 0.2f), false);
+                    new Vector3(0.5f, 0.3f, 0.5f) * (0.6f + (float)rng.NextDouble() * 0.6f), MagicMaterials.LitShared(c, 0.2f), false);
                 MagicBuild.NoShadows(tuft);
             }
         }
@@ -156,7 +162,7 @@ namespace MagicalLocomotion
             bob.Speed = 0.8f;
             for (int i = 0; i < 3; i++)
             {
-                var leaf = MagicBuild.Primitive(PrimitiveType.Sphere, "Leaf", go.transform, Vector3.zero, new Vector3(0.35f, 1.6f, 0.15f), MagicMaterials.Lit(ElementDatabase.Hex(0x3A9C6B), 0.3f), false);
+                var leaf = MagicBuild.Primitive(PrimitiveType.Sphere, "Leaf", go.transform, Vector3.zero, new Vector3(0.35f, 1.6f, 0.15f), MagicMaterials.LitShared(ElementDatabase.Hex(0x3A9C6B), 0.3f), false);
                 leaf.transform.localRotation = Quaternion.Euler(0f, i * 120f, 35f);
                 leaf.transform.localPosition = leaf.transform.localRotation * new Vector3(0f, 0.5f, 0f);
             }
@@ -204,7 +210,7 @@ namespace MagicalLocomotion
             t.position = pos;
             MagicBuild.Primitive(PrimitiveType.Cylinder, "Trunk", t, new Vector3(0f, height * 0.35f, 0f), new Vector3(0.35f, height * 0.35f, 0.35f), Wood, true);
             Color[] crowns = { MagicPalette.Pink, MagicPalette.Lavender, MagicPalette.Mint, MagicPalette.Peach };
-            var mat = MagicMaterials.Lit(Color.Lerp(crowns[rng.Next(crowns.Length)], Color.white, 0.1f), 0.2f);
+            var mat = MagicMaterials.LitShared(Color.Lerp(crowns[rng.Next(crowns.Length)], Color.white, 0.1f), 0.2f);
             for (int i = 0; i < 4; i++)
             {
                 float s = height * (0.35f + 0.15f * (float)rng.NextDouble());

@@ -7,11 +7,15 @@
 
 1. Open the project in Unity 6000.3. Unity installs the newly added `com.unity.xr.openxr` package. If it asks
    to enable the new Input System backends or to restart, say yes.
-2. Menu **Magical Locomotion → Create Demo Scene (Playground)**. This writes the base materials and sky to
-   `Assets/MagicalLocomotion/Resources`, creates `Assets/Scenes/MagicalLocomotionDemo.unity` and puts it first in the build list.
-   **Create Island Track Scene** does the same for the floating-island track (`MagicalLocomotionTrack.unity`).
-   You can also switch between them with the **Environment** field on the `MagicDemoBootstrap` component
-   (Playground, Island Track, or None to use your own geometry).
+2. Menu **Magical Locomotion → Create Fantasy Glade Scene (editable)**. This builds the Elemental Glade
+   in the editor and saves it as `Assets/Scenes/MagicalFantasyGlade.unity`, first in the build list. It is a
+   normal scene: you can see it in the Scene view and move, delete or add objects. The generated meshes and
+   materials are stored in `Assets/MagicalLocomotion/Generated/FantasyGlade`. Running the menu again rebuilds
+   the scene from scratch and overwrites your edits.
+
+   Other menu items: **Create Playground Scene** and **Create Island Track Scene**. Their worlds are generated
+   when you press Play. You can also pick the world with the **Environment** field on the `MagicDemoBootstrap`
+   component (Fantasy Glade, Playground, Island Track, or None to use your own geometry).
 3. Press **Play**. With no headset you get the desktop fallback (see controls below).
 
 You can also put the `MagicDemoBootstrap` component on any empty GameObject. Everything (sky, track, rig, staff,
@@ -59,7 +63,28 @@ Each element has two layers: a **stride** (thumbstick: its own speed, accelerati
 | 🌙 Darkness | **Shadow Phase** | drift where you look, no gravity, **pass through walls** | hold to rush. Drawback: you can only switch away in open space | slow / steady |
 | 🌀 Air | **Zephyr Flight** | floaty, drifts, feather fall | hold to fly in 3D where the staff points | medium / airy |
 
-## The playground (default environment)
+## The Elemental Glade (default environment)
+
+A floating island in the pastel sky, with two moons painted into the sky. You start in the magic circle under
+the **Heart of Magic**, a spinning crystal with eight element orbs circling it. Stone paths lead out to
+**eight shrines**, laid out in the same clockwise order as the wheel. Each emblem in the circle points to its shrine.
+
+| Shrine | Direction | What's there |
+|---|---|---|
+| Electricity | N | glowing storm spires under a dark cloud that throws lightning at them |
+| Fire | NE | a mound of rock with a lava top, embers and four burning braziers |
+| Light | E | a white stone henge around a floating sun orb, with a beam of light into the sky |
+| Earth | SE | a natural rock arch, floating boulders and amber crystals |
+| Nature | S | a giant pastel tree with hanging vines, glowing mushrooms and falling petals |
+| Water | SW | a pond with lily pads, fed by a waterfall from a floating rock |
+| Darkness | W | a purple crystal grove and a crescent-moon arch in drifting fog |
+| Air | NW | floating stepping stones inside spinning wind spirals |
+
+Around them are pastel trees, glowing mushrooms, flowers, ruined columns, floating lanterns and fireflies. A rope
+bridge leads to the **Portal Isle** (Sanctum of All Magic Forces). More islands float in the sky: one with a
+waterfall, one with crystals and one with a blossom tree. You can reach them with magic.
+
+## The playground
 
 A 120 × 120 m floating plateau with a 2 m grid floor (so you can feel speed and distance), a low border wall,
 pastel trees, and one test area per kind of movement. Each area has a signpost facing the spawn circle.
@@ -106,7 +131,9 @@ Scripts/
   FX/MagicStaff.cs, FX/MagicFX.cs
   World/SkyAndLight.cs         pastel sky, light, fog
   World/WorldKit.cs            shared pieces: islands, crystals, pods, hoops, trees, signs
-  World/PlaygroundBuilder.cs   the sandbox plateau (default)
+  World/FantasyGladeBuilder.cs the Elemental Glade (default)
+  World/FantasyProps.cs        particle emitters, spinners, orbiters, lightning, light pulses
+  World/PlaygroundBuilder.cs   the sandbox plateau
   World/TrackBuilder.cs        the floating-island track
   UI/ElementHud.cs             wrist charm with the active element
 Editor/MagicalLocomotionSetup.cs   menu: create scene + material assets

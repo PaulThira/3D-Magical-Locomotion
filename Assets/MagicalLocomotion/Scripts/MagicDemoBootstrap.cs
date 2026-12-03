@@ -13,19 +13,21 @@ namespace MagicalLocomotion
     {
         public enum Environment
         {
+            /// <summary>Floating fantasy island with a shrine for each element.</summary>
+            FantasyGlade = 3,
             /// <summary>Open sandbox plateau with a test area per movement type.</summary>
-            Playground,
+            Playground = 0,
             /// <summary>Linear path of floating islands from the sanctuary to the goal portal.</summary>
-            IslandTrack,
+            IslandTrack = 1,
             /// <summary>Nothing: use your own scene geometry (the rig spawns at this object's position).</summary>
-            None,
+            None = 2,
         }
 
         [Tooltip("Element active when the demo starts.")]
         public MagicElement startElement = MagicElement.Water;
 
         [Tooltip("Which world to build around the player.")]
-        public Environment environment = Environment.Playground;
+        public Environment environment = Environment.FantasyGlade;
 
         [Tooltip("Bloom/vignette on desktop. Off in XR for Quest performance unless enabled below.")]
         public bool postProcessingDesktop = true;
@@ -41,6 +43,10 @@ namespace MagicalLocomotion
             Vector3 spawn = transform.position;
             switch (environment)
             {
+                case Environment.FantasyGlade:
+                    FantasyGladeBuilder.Build();
+                    spawn = FantasyGladeBuilder.SpawnPoint;
+                    break;
                 case Environment.Playground:
                     PlaygroundBuilder.Build();
                     spawn = PlaygroundBuilder.SpawnPoint;
