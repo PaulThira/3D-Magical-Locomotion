@@ -31,6 +31,9 @@ namespace MagicalLocomotion
         public virtual void Exit() { }
         public abstract void Tick(float dt);
 
+        /// <summary>Called when the player's capsule bumps into a collider while this element is active.</summary>
+        public virtual void OnControllerHit(ControllerColliderHit hit) { }
+
         // -------- shared helpers
 
         /// <summary>Standard grounded movement with the element's speed, acceleration and weight.</summary>

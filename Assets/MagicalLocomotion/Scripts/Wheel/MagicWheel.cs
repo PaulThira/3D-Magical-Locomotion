@@ -10,6 +10,7 @@ namespace MagicalLocomotion
     /// XR: appears above the left hand while the left grip is held. Choose by tilting the left
     /// thumbstick toward a disc, or by touching a disc with the tip of the staff. Release to cast.
     /// Desktop: hold Tab, move the mouse toward a disc, release.
+    /// Tapping grip / Tab instead keeps the wheel open until the next press (see MagicInput).
     /// </summary>
     [DefaultExecutionOrder(10)]
     public class MagicWheel : MonoBehaviour
@@ -153,6 +154,7 @@ namespace MagicalLocomotion
             IsOpen = true;
             current = currentIndex;
             Hovered = -1;
+            input.WheelHasChoice = false;
             placed = false;
             content.gameObject.SetActive(true);
             RefreshLabels();
@@ -162,6 +164,7 @@ namespace MagicalLocomotion
         public int Close()
         {
             IsOpen = false;
+            input.WheelHasChoice = false;
             return Hovered;
         }
 
@@ -245,6 +248,7 @@ namespace MagicalLocomotion
                 }
             }
 
+            input.WheelHasChoice = next >= 0;
             if (next != Hovered)
             {
                 Hovered = next;
@@ -295,7 +299,7 @@ namespace MagicalLocomotion
             title.text = info.DisplayName.ToUpperInvariant();
             title.color = Color.Lerp(info.Color, MagicPalette.Plum, info.Element == MagicElement.Light || info.Element == MagicElement.Air ? 0.6f : 0.15f);
             subtitle.text = info.MovementName + "  -  " + info.Description;
-            hint.text = Hovered >= 0 ? info.CastHint : (rig.XRActive ? "Tilt the stick or touch a disc with your staff" : "Move the mouse toward an element, release Tab");
+            hint.text = Hovered >= 0 ? info.CastHint : (rig.XRActive ? "Tilt the stick or touch a disc with your staff, then release (or tap) grip" : "Move the mouse toward an element, then release (or tap) Tab");
         }
     }
 }

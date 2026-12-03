@@ -79,6 +79,12 @@ namespace MagicalLocomotion
             if (Rig.Feet.y < KillHeight) Respawn();
         }
 
+        // CharacterController.Move reports every collider it touches here (same GameObject as the controller).
+        void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            active?.OnControllerHit(hit);
+        }
+
         // ------------------------------------------------------------------ element selection
 
         void HandleElementSelection()
@@ -198,6 +204,9 @@ namespace MagicalLocomotion
             if (Grounded && Velocity.y < 0f) Velocity.y = -2f;            // stay glued to slopes
             if ((LastFlags & CollisionFlags.Above) != 0 && Velocity.y > 0f) Velocity.y = 0f;
         }
+
+        /// <summary>For modes that move with the controller off and find the floor themselves.</summary>
+        public void MarkGrounded() => Grounded = true;
 
         public void Teleport(Vector3 feet)
         {
