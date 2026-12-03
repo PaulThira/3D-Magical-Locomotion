@@ -73,8 +73,8 @@ namespace MagicalLocomotion
             new ElementInfo
             {
                 Element = MagicElement.Earth, DisplayName = "Earth", MovementName = "Stone Leap",
-                Description = "Heavy, grounded and rock steady.",
-                CastHint = "Hold trigger to charge, release to launch on a stone pillar",
+                Description = "Heavy, grounded and rock steady. Smashes what it hits.",
+                CastHint = "Hold trigger: each second adds 2 pillars (1, 3, 5 ...). Release: ride the row as it erupts ahead",
                 Color = Hex(0xEE9A6E), GlyphColor = Hex(0xB9C8D8), GlowColor = Hex(0xF2B27C),
                 Speed = 0.35f, Steadiness = 1.0f, GravityScale = 1.6f,
             },
@@ -97,16 +97,16 @@ namespace MagicalLocomotion
             new ElementInfo
             {
                 Element = MagicElement.Darkness, DisplayName = "Darkness", MovementName = "Shadow Phase",
-                Description = "Become shadow and drift through solid matter.",
+                Description = "Become shadow and walk through solid matter.",
                 CastHint = "Hold trigger to rush. You can only leave the shadow in open space",
                 Color = Hex(0x55205C), GlyphColor = Hex(0xE6E1EE), GlowColor = Hex(0x7A3C8C),
-                Speed = 0.4f, Steadiness = 0.9f, GravityScale = 0f, AdditiveFx = false,
+                Speed = 0.4f, Steadiness = 0.9f, GravityScale = 1f, AdditiveFx = false,
             },
             new ElementInfo
             {
                 Element = MagicElement.Air, DisplayName = "Air", MovementName = "Zephyr Flight",
                 Description = "Weightless flight and gentle floating.",
-                CastHint = "Hold trigger to fly where the staff points",
+                CastHint = "Jump to take off: you glide forward, left / right to steer, hold jump to climb, Ctrl / F to sink",
                 Color = Hex(0xB9BCCB), GlyphColor = Hex(0xF4F5FA), GlowColor = Hex(0xDDEBFF),
                 Speed = 0.6f, Steadiness = 0.6f, GravityScale = 0.2f,
             },

@@ -4,9 +4,10 @@ namespace MagicalLocomotion
 {
     /// <summary>
     /// DARKNESS - Shadow Phase.
-    /// You dissolve into shadow: the world dims, gravity no longer holds you and solid matter does
-    /// not stop you. Drift slowly wherever you look (hold the trigger to rush). The drawback:
-    /// you can only take form again (switch element) in open space.
+    /// You dissolve into shadow: the world dims and walls do not stop you. Gravity still holds you
+    /// (only Air can fly): you glide along the ground and pass straight through walls, trees and
+    /// rocks (hold the trigger to rush). Low steps are climbed, the floor carries you, and walking off
+    /// an edge makes you fall. The drawback: you can only take form again (switch element) in open space.
     /// </summary>
     public class ShadowPhase : ElementLocomotion
     {
@@ -14,8 +15,11 @@ namespace MagicalLocomotion
 
         const float DriftSpeed = 3.2f;
         const float RushSpeed = 7f;
+        const float JumpSpeed = 4f;
+        const float StepHeight = 0.5f;   // ledges lower than this are stepped onto, higher ones are passed through
         float smokeTimer;
         bool insideLast;
+        bool grounded;
 
         public override bool CanExit => !L.BodyOverlapsWorld();
 
@@ -23,6 +27,7 @@ namespace MagicalLocomotion
         {
             L.Controller.enabled = false;
             L.Velocity *= 0.3f;
+            grounded = L.Grounded;
             Fx.SetTint(new Color(0.12f, 0.02f, 0.16f, 0.38f));
             Fx.Burst(L.Rig.BodyCenter, Info, 70, 1.5f, false, 0.25f);
         }
@@ -36,14 +41,35 @@ namespace MagicalLocomotion
 
         public override void Tick(float dt)
         {
+            // Horizontal drift (walls do not stop it), normal gravity vertically.
             float speed = L.CastHeld ? RushSpeed : DriftSpeed;
-            Vector3 target = L.MoveDir3D() * speed;
-            L.Velocity = Vector3.Lerp(L.Velocity, target, MagicBuild.ExpLerp(target.sqrMagnitude > 0.01f ? 3f : 2f, dt));
-            L.Integrate(dt);
+            L.Steer(speed, L.MoveDirFlat().sqrMagnitude > 0.01f ? 3f : 2f, dt);
+            if (grounded && L.Input.JumpPressed && !L.Wheel.IsOpen)
+            {
+                L.Velocity.y = JumpSpeed;
+                grounded = false;
+            }
+            else
+            {
+                L.ApplyGravity(Info.GravityScale, dt);
+            }
+            L.Integrate(dt); // controller is off: moves freely through everything
 
-            // Keep the shadow inside the world.
-            Vector3 p = L.transform.position;
-            if (p.y < -8f || p.y > 70f) L.transform.position = new Vector3(p.x, Mathf.Clamp(p.y, -8f, 70f), p.z);
+            // The capsule is off, so find the floor ourselves. The ray starts a step above the feet:
+            // a low step is climbed, while inside a tall wall the ray starts inside it and finds the
+            // floor below instead, so the shadow walks straight through.
+            grounded = false;
+            Vector3 feet = L.Rig.Feet;
+            float reach = StepHeight + Mathf.Max(0f, -L.Velocity.y * dt) + 0.05f;
+            if (L.Velocity.y <= 0f &&
+                Physics.Raycast(feet + Vector3.up * StepHeight, Vector3.down, out RaycastHit hit, reach,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                L.transform.position += Vector3.up * (hit.point.y - feet.y);
+                L.Velocity.y = 0f;
+                grounded = true;
+                L.MarkGrounded();
+            }
 
             smokeTimer -= dt;
             if (smokeTimer <= 0f)

@@ -11,6 +11,7 @@ namespace MagicalLocomotion
     /// Meta Quest Touch controllers (via OpenXR / Input System usages):
     ///   Left thumbstick ........ move (or choose an element while the wheel is open)
     ///   Left grip (hold) ....... open the magic wheel, release to confirm
+    ///   Left grip (tap) ........ toggle: the wheel stays open, tap again to confirm
     ///   Left X / Y ............. previous / next element without opening the wheel
     ///   Right thumbstick ....... snap turn
     ///   Right trigger .......... cast the element's movement spell
@@ -18,8 +19,10 @@ namespace MagicalLocomotion
     ///
     /// Keyboard + mouse fallback (no headset):
     ///   WASD move, mouse look, Space jump, Left mouse cast,
-    ///   hold Tab = wheel (move mouse to pick), 1-8 pick directly, Q / E cycle,
-    ///   R/F fly up/down in shadow form, Esc releases the cursor.
+    ///   hold Tab = wheel (move mouse to pick), or tap Tab to keep it open and tap again to confirm,
+    ///   1-8 pick directly, Q / E cycle,
+    ///   Air flight: hold Space to climb, hold Left Ctrl / F to sink (B on Quest), Esc releases the cursor.
+    ///   Arrow keys / Space (A on Quest) are also boost keys (Earth: charge faster while charging).
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public class MagicInput : MonoBehaviour
@@ -43,13 +46,40 @@ namespace MagicalLocomotion
         public bool CastPressed { get; private set; }
         public bool CastReleased { get; private set; }
         public bool JumpPressed { get; private set; }
+        /// <summary>Jump button held: Space on desktop, A on Quest (Air: climb while flying).</summary>
+        public bool JumpHeld { get; private set; }
+        /// <summary>Descend button held: Left Ctrl or F on desktop, B on Quest (Air: sink while flying).</summary>
+        public bool DescendHeld { get; private set; }
 
-        InputAction xrMove, xrTurn, xrGrip, xrTrigger, xrPrev, xrNext, xrJump;
+        /// <summary>
+        /// Boost keys held: arrow keys or Space on desktop, A on Quest. Used by Earth to charge faster.
+        /// </summary>
+        public bool BoostHeld { get; private set; }
+
+        /// <summary>
+        /// Set by a mode while it uses the boost keys (Earth while charging): the arrow keys stop moving
+        /// you (WASD still does) and Space / A stop jumping, so they only boost.
+        /// </summary>
+        public bool BoostKeysMode { get; set; }
+
+        /// <summary>Set by the wheel: an element is currently hovered.</summary>
+        public bool WheelHasChoice { get; set; }
+
+        [Tooltip("A wheel press shorter than this (seconds) with no element chosen toggles the wheel open instead of closing it on release.")]
+        public float wheelTapTime = 0.3f;
+
+        InputAction xrMove, xrTurn, xrGrip, xrTrigger, xrPrev, xrNext, xrJump, xrDescend;
         bool turnLatched;
         bool gripLatched;
         bool triggerLatched;
         bool swallowClick;
         Vector2 virtualPointer;
+
+        // Wheel button: hold (release confirms) or tap (stays open, next press confirms).
+        bool wheelRawPrev;
+        bool wheelToggled;
+        bool wheelPressConsumed;
+        float wheelPressStart;
 
         void Awake()
         {
@@ -60,24 +90,25 @@ namespace MagicalLocomotion
             xrPrev = new InputAction("Prev", InputActionType.Button, "<XRController>{LeftHand}/{PrimaryButton}");
             xrNext = new InputAction("Next", InputActionType.Button, "<XRController>{LeftHand}/{SecondaryButton}");
             xrJump = new InputAction("Jump", InputActionType.Button, "<XRController>{RightHand}/{PrimaryButton}");
+            xrDescend = new InputAction("Descend", InputActionType.Button, "<XRController>{RightHand}/{SecondaryButton}");
         }
 
         void OnEnable()
         {
             xrMove.Enable(); xrTurn.Enable(); xrGrip.Enable(); xrTrigger.Enable();
-            xrPrev.Enable(); xrNext.Enable(); xrJump.Enable();
+            xrPrev.Enable(); xrNext.Enable(); xrJump.Enable(); xrDescend.Enable();
         }
 
         void OnDisable()
         {
             xrMove.Disable(); xrTurn.Disable(); xrGrip.Disable(); xrTrigger.Disable();
-            xrPrev.Disable(); xrNext.Disable(); xrJump.Disable();
+            xrPrev.Disable(); xrNext.Disable(); xrJump.Disable(); xrDescend.Disable();
         }
 
         void OnDestroy()
         {
             xrMove.Dispose(); xrTurn.Dispose(); xrGrip.Dispose(); xrTrigger.Dispose();
-            xrPrev.Dispose(); xrNext.Dispose(); xrJump.Dispose();
+            xrPrev.Dispose(); xrNext.Dispose(); xrJump.Dispose(); xrDescend.Dispose();
         }
 
         void Update()
@@ -90,6 +121,8 @@ namespace MagicalLocomotion
             LookDelta = Vector2.zero;
             Vertical = 0;
             JumpPressed = false;
+            JumpHeld = false;
+            DescendHeld = false;
 
             if (XRActive) ReadXR();
             else ReadDesktop();
@@ -119,7 +152,7 @@ namespace MagicalLocomotion
             float grip = xrGrip.ReadValue<float>();
             if (!gripLatched && grip > 0.6f) gripLatched = true;
             else if (gripLatched && grip < 0.35f) gripLatched = false;
-            WheelHeld = gripLatched;
+            WheelHeld = WheelFromButton(gripLatched);
 
             float trig = xrTrigger.ReadValue<float>();
             if (!triggerLatched && trig > 0.55f) triggerLatched = true;
@@ -128,20 +161,28 @@ namespace MagicalLocomotion
 
             if (xrPrev.WasPressedThisFrame()) Cycle = -1;
             if (xrNext.WasPressedThisFrame()) Cycle = +1;
-            JumpPressed = xrJump.WasPressedThisFrame();
+            BoostHeld = xrJump.IsPressed();
+            JumpPressed = !BoostKeysMode && xrJump.WasPressedThisFrame();
+            JumpHeld = !BoostKeysMode && xrJump.IsPressed();
+            DescendHeld = xrDescend.IsPressed();
         }
 
         void ReadDesktop()
         {
             var kb = Keyboard.current;
             var mouse = Mouse.current;
-            if (kb == null || mouse == null) { Move = Vector2.zero; CastHeld = false; WheelHeld = false; return; }
+            if (kb == null || mouse == null) { Move = Vector2.zero; CastHeld = false; BoostHeld = false; WheelHeld = WheelFromButton(false); return; }
+
+            bool up = kb.upArrowKey.isPressed, down = kb.downArrowKey.isPressed;
+            bool right = kb.rightArrowKey.isPressed, left = kb.leftArrowKey.isPressed;
+            BoostHeld = up || down || right || left || kb.spaceKey.isPressed;
+            if (BoostKeysMode) up = down = right = left = false; // arrows only boost, they do not walk
 
             Vector2 m = Vector2.zero;
-            if (kb.wKey.isPressed || kb.upArrowKey.isPressed) m.y += 1;
-            if (kb.sKey.isPressed || kb.downArrowKey.isPressed) m.y -= 1;
-            if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) m.x += 1;
-            if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) m.x -= 1;
+            if (kb.wKey.isPressed || up) m.y += 1;
+            if (kb.sKey.isPressed || down) m.y -= 1;
+            if (kb.dKey.isPressed || right) m.x += 1;
+            if (kb.aKey.isPressed || left) m.x -= 1;
             Move = Vector2.ClampMagnitude(m, 1f);
 
             if (kb.rKey.isPressed) Vertical += 1;
@@ -158,11 +199,12 @@ namespace MagicalLocomotion
             if (!mouse.leftButton.isPressed) swallowClick = false;
             bool locked = Cursor.lockState == CursorLockMode.Locked;
 
-            WheelHeld = kb.tabKey.isPressed;
+            bool wheelWasOpen = WheelHeld;
+            WheelHeld = WheelFromButton(kb.tabKey.isPressed);
             Vector2 delta = mouse.delta.ReadValue();
             if (WheelHeld)
             {
-                if (kb.tabKey.wasPressedThisFrame) virtualPointer = Vector2.zero;
+                if (!wheelWasOpen) virtualPointer = Vector2.zero;
                 virtualPointer = Vector2.ClampMagnitude(virtualPointer + delta * 0.012f, 1f);
                 WheelPointer = virtualPointer;
             }
@@ -172,7 +214,9 @@ namespace MagicalLocomotion
             }
 
             CastHeld = locked && !swallowClick && mouse.leftButton.isPressed && !WheelHeld;
-            JumpPressed = kb.spaceKey.wasPressedThisFrame;
+            JumpPressed = !BoostKeysMode && kb.spaceKey.wasPressedThisFrame;
+            JumpHeld = !BoostKeysMode && kb.spaceKey.isPressed;
+            DescendHeld = kb.leftCtrlKey.isPressed || kb.fKey.isPressed;
 
             if (kb.qKey.wasPressedThisFrame) Cycle = -1;
             if (kb.eKey.wasPressedThisFrame) Cycle = +1;
@@ -180,6 +224,38 @@ namespace MagicalLocomotion
             Key[] keys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8 };
             for (int i = 0; i < keys.Length; i++)
                 if (kb[keys[i]].wasPressedThisFrame) DirectSelect = i;
+        }
+
+        /// <summary>
+        /// Turns the raw wheel button (grip / Tab) into "wheel open". Holding works as before: the wheel
+        /// is open while held and the release confirms. A short tap with no element chosen leaves the
+        /// wheel open (toggle); the next press then confirms and closes it.
+        /// </summary>
+        bool WheelFromButton(bool raw)
+        {
+            bool down = raw && !wheelRawPrev;
+            bool up = !raw && wheelRawPrev;
+            wheelRawPrev = raw;
+
+            if (down)
+            {
+                if (wheelToggled)
+                {
+                    // Second press of a toggled wheel: confirm and ignore the rest of this press.
+                    wheelToggled = false;
+                    wheelPressConsumed = true;
+                }
+                else
+                {
+                    wheelPressConsumed = false;
+                    wheelPressStart = Time.unscaledTime;
+                }
+            }
+
+            if (up && !wheelPressConsumed && !WheelHasChoice && Time.unscaledTime - wheelPressStart < wheelTapTime)
+                wheelToggled = true;
+
+            return wheelToggled || (raw && !wheelPressConsumed);
         }
 
         static Vector2 Deadzone(Vector2 v)

@@ -37,14 +37,16 @@ With Quest Link you can press Play in the editor with the headset on. The rig de
 
 | | Meta Quest Touch | Desktop |
 |---|---|---|
-| Open the magic wheel | **hold left grip** | **hold Tab** |
+| Open the magic wheel | **hold left grip**, or **tap** it to keep the wheel open | **hold Tab**, or **tap** it to keep the wheel open |
 | Choose an element | tilt left stick toward a disc, **or touch a disc with the staff tip** | move the mouse toward a disc |
-| Confirm | release grip | release Tab |
+| Confirm | release grip (or press it again after a tap) | release Tab (or press it again after a tap) |
 | Quick switch | X / Y = previous / next | Q / E, or keys 1–8 |
 | Move / turn | left stick / right stick (30° snap) | WASD / mouse |
 | Cast the element's movement | **right trigger** | left mouse button |
 | Jump | A | Space |
-| Up / down in shadow form | look up / down | R / F |
+| Take off (Air only) | A | Space |
+| Steer while flying (constant forward glide where you look) | left stick left / right, turn your head | A / D or ← / →, mouse |
+| Climb / sink while flying | hold A / hold B | hold Space / hold Left Ctrl or F |
 
 ## The eight elements and how they move
 
@@ -57,11 +59,11 @@ Each element has two layers: a **stride** (thumbstick: its own speed, accelerati
 | ⚡ Electricity | **Lightning Blink** | quick, twitchy | hold: crackling bolt + target ring, release: instant teleport | very fast / chaotic |
 | 🔥 Fire | **Blaze Dash** | fast | explosive dash where the staff points, 3 charges, can chain in mid-air, flickers | fast / unsteady |
 | ✴ Light | **Radiant Beam** | normal | beam onto any surface, glide along the straight line at constant speed, no gravity | fast / perfectly steady |
-| ⛰ Earth | **Stone Leap** | slow, heavy, no drift, footsteps you feel | hold to charge (rumble), release: a stone pillar erupts and launches you | slow / rock steady |
+| ⛰ Earth | **Stone Leap** | slow, heavy (1.6× gravity), no drift, footsteps you feel. **Smashes whatever it bumps into** (not the floor, terrain or anything over 8 m) | hold to charge (rumble, a thump each second). 1 s = 1 pillar, 2 s = 3, 3 s = 5 … up to 30 s = 59. Hold an arrow key or Space (A on Quest) while charging to charge faster (`StoneLeap.BoostMultiplier`). Release: a pillar bursting up under your feet launches you onto a straight row of pillars in the direction you look, and you ride along their tops while each next pillar erupts just ahead of you. You ride at the charging speed (2 pillars per second, × the boost while a boost key is held) and drop off the far end. The pillars stand for 6 s | slow / rock steady |
 | 🌿 Nature | **Verdant Vine** | normal | grow a vine to a point, swing like a pendulum (stick pumps), release to fling | medium / organic |
 | 🌊 Water | **Tidal Glide** | momentum, low friction, sways with the current | hold to ride a growing wave | medium / smooth |
-| 🌙 Darkness | **Shadow Phase** | drift where you look, no gravity, **pass through walls** | hold to rush. Drawback: you can only switch away in open space | slow / steady |
-| 🌀 Air | **Zephyr Flight** | floaty, drifts, feather fall | hold to fly in 3D where the staff points | medium / airy |
+| 🌙 Darkness | **Shadow Phase** | glide along the ground with normal gravity, **pass through walls** | hold to rush. Drawback: you can only switch away in open space | slow / steady |
+| 🌀 Air | **Zephyr Flight** | low gravity (0.2×), drifts, feather fall. **Jump to fly** (the only element that can fly): constant forward glide where you look, left / right slides, hold jump to climb (you keep your height when you let go), hold descend to sink, touch the ground to land | hold to soar in 3D where the staff points | medium / airy |
 
 ## The Elemental Glade (default environment)
 
