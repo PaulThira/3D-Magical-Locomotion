@@ -6,10 +6,20 @@ namespace MagicalLocomotion
     /// A flowery meadow in a valley of rolling hills, built on a real Unity Terrain (so the hills can
     /// be sculpted further with the terrain tools), with flower patches, grass tufts, trees, bushes,
     /// rocks, a few glowing mushrooms, butterflies and fireflies.
+    ///
+    /// The world is <see cref="Tiles"/> x <see cref="Tiles"/> meadow tiles of <see cref="Size"/> metres:
+    /// the original meadow in the centre, and around it copies of its trees, flowers, grass, bushes,
+    /// rocks and mushrooms (each copy turned by a multiple of 90 degrees so it does not look repeated),
+    /// set onto the hills of one big terrain. 3 x 3 tiles = 360 m across, about 9-10 times the area.
     /// </summary>
     public static class MeadowBuilder
     {
-        public const float Size = 120f;
+        /// <summary>Size of one meadow tile (the original meadow).</summary>
+        public const float Size = 1200f;
+        /// <summary>Tiles per side (odd, so the original meadow stays in the centre). 1 = original size.</summary>
+        public const int Tiles = 30;
+        /// <summary>Side length of the whole terrain.</summary>
+        public const float WorldSize = Size * Tiles;
         public const float MaxHeight = 16f;
         const float Base = 1f; // terrain sits 1 m below zero so the meadow can dip a little
         public static readonly Vector3 SpawnPoint = new Vector3(0f, 0f, -6f);
@@ -23,6 +33,11 @@ namespace MagicalLocomotion
             var root = new GameObject("Meadow").transform;
 
             terrain = BuildTerrain(root);
+
+            // Walking or flying off an edge brings you back in on the opposite side.
+            var wrap = root.gameObject.AddComponent<WorldWrap>();
+            wrap.size = WorldSize;
+            wrap.terrain = terrain;
 
             var flowers = Group(root, "Flowers");
             for (int i = 0; i < 34; i++) FlowerPatch(flowers, RandomPoint(4f, 46f), 6 + rng.Next(8));
@@ -90,20 +105,79 @@ namespace MagicalLocomotion
                 for (int k = 0; k < n; k++) Mushroom(shrooms, c + new Vector2(R() - 0.5f, R() - 0.5f) * 2f, 0.4f + R() * 0.7f);
             }
 
+            // Copy the vegetation of the original meadow onto the surrounding tiles.
+            CopyToTiles(new[] { flowers, grass, trees, bushes, rocks, shrooms });
+
             var air = Group(root, "Ambience");
+            float spread = Tiles; // particles cover the whole world, at the same density
             var butterflies = Emitters.Default(ElementDatabase.Hex(0xF7B9D3), ElementDatabase.Hex(0xBFE3FA));
-            butterflies.Shape = ParticleSystemShapeType.Box; butterflies.BoxSize = new Vector3(50f, 1.5f, 50f);
-            butterflies.Rate = 12f; butterflies.LifeMin = 6f; butterflies.LifeMax = 10f; butterflies.SizeMin = 0.1f; butterflies.SizeMax = 0.18f;
-            butterflies.SpeedMin = 0.2f; butterflies.SpeedMax = 0.6f; butterflies.Noise = 1f; butterflies.Additive = false; butterflies.Max = 120;
+            butterflies.Shape = ParticleSystemShapeType.Box; butterflies.BoxSize = new Vector3(50f * spread, 1.5f, 50f * spread);
+            butterflies.Rate = 12f * spread * spread; butterflies.LifeMin = 6f; butterflies.LifeMax = 10f; butterflies.SizeMin = 0.1f; butterflies.SizeMax = 0.18f;
+            butterflies.SpeedMin = 0.2f; butterflies.SpeedMax = 0.6f; butterflies.Noise = 1f; butterflies.Additive = false; butterflies.Max = (int)(120 * spread * spread);
             Emitters.Create("Butterflies", air, new Vector3(0f, 1.2f, 0f), butterflies);
             var fireflies = Emitters.Default(ElementDatabase.Hex(0xFFF3A0), ElementDatabase.Hex(0xC8FFB0));
-            fireflies.Shape = ParticleSystemShapeType.Box; fireflies.BoxSize = new Vector3(80f, 4f, 80f);
-            fireflies.Rate = 35f; fireflies.LifeMin = 4f; fireflies.LifeMax = 7f; fireflies.SizeMin = 0.05f; fireflies.SizeMax = 0.1f;
+            fireflies.Shape = ParticleSystemShapeType.Box; fireflies.BoxSize = new Vector3(80f * spread, 4f, 80f * spread);
+            fireflies.Rate = 35f * spread * spread; fireflies.LifeMin = 4f; fireflies.LifeMax = 7f; fireflies.SizeMin = 0.05f; fireflies.SizeMax = 0.1f;
             fireflies.SpeedMin = 0.05f; fireflies.SpeedMax = 0.2f; fireflies.Noise = 0.5f;
             Emitters.Create("Fireflies", air, new Vector3(0f, 2f, 0f), fireflies);
 
             return root;
         }
+
+        // ------------------------------------------------------------------ tiling
+
+        /// <summary>
+        /// Copies every group's contents onto each surrounding tile: moved by the tile offset, turned by
+        /// 0 / 90 / 180 / 270 degrees around the tile centre, and set back onto the ground there with the
+        /// same height above the ground it had in the original meadow.
+        /// </summary>
+        static void CopyToTiles(Transform[] groups)
+        {
+            int half = Tiles / 2;
+            for (int tz = -half; tz <= half; tz++)
+            for (int tx = -half; tx <= half; tx++)
+            {
+                if (tx == 0 && tz == 0) continue; // the original meadow
+                Vector3 offset = new Vector3(tx * Size, 0f, tz * Size);
+                Quaternion turn = Quaternion.Euler(0f, 90f * rng.Next(4), 0f);
+
+                foreach (var group in groups)
+                {
+                    // Snapshot first: the copies are added to the same group.
+                    var originals = new Transform[group.childCount];
+                    for (int i = 0; i < originals.Length; i++) originals[i] = group.GetChild(i);
+
+                    foreach (var original in originals)
+                    {
+                        if (original.name.EndsWith(")")) continue; // skip copies made for earlier tiles
+                        var copy = Object.Instantiate(original.gameObject, group).transform;
+                        copy.name = original.name + " (" + tx + "," + tz + ")";
+                        Place(copy, original, turn, offset);
+                        // Flower patches hold many flowers: put each one on the ground separately.
+                        for (int k = 0; k < copy.childCount && k < original.childCount; k++)
+                            if (original.name == "Flower Patch") SettleOnGround(copy.GetChild(k), original.GetChild(k).position);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Moves a copy to the tile and keeps the original's height above the ground.</summary>
+        static void Place(Transform copy, Transform original, Quaternion turn, Vector3 offset)
+        {
+            Vector3 p = turn * original.position + offset;
+            copy.SetPositionAndRotation(p, turn * original.rotation);
+            SettleOnGround(copy, original.position);
+        }
+
+        static void SettleOnGround(Transform t, Vector3 originalPosition)
+        {
+            float lift = originalPosition.y - GroundY(originalPosition);
+            Vector3 p = t.position;
+            p.y = GroundY(p) + lift;
+            t.position = p;
+        }
+
+        static float GroundY(Vector3 p) => terrain.SampleHeight(p) + terrain.transform.position.y;
 
         // ------------------------------------------------------------------ terrain
 
@@ -123,16 +197,18 @@ namespace MagicalLocomotion
 
         static Terrain BuildTerrain(Transform root)
         {
-            const int res = 257;
+            // Same detail per metre as the original 120 m meadow (257 samples), 2^n + 1 as Unity needs.
+            int res = Mathf.NextPowerOfTwo(Mathf.CeilToInt(256 * Tiles)) + 1;
             var data = new TerrainData { name = "ML_MeadowTerrain", heightmapResolution = res };
-            data.size = new Vector3(Size, MaxHeight, Size);
+            res = data.heightmapResolution; // Unity clamps it (max 4097)
+            data.size = new Vector3(WorldSize, MaxHeight, WorldSize);
 
             var heights = new float[res, res];
             for (int zi = 0; zi < res; zi++)
             for (int xi = 0; xi < res; xi++)
             {
-                float x = xi / (float)(res - 1) * Size - Size * 0.5f;
-                float z = zi / (float)(res - 1) * Size - Size * 0.5f;
+                float x = xi / (float)(res - 1) * WorldSize - WorldSize * 0.5f;
+                float z = zi / (float)(res - 1) * WorldSize - WorldSize * 0.5f;
                 heights[zi, xi] = Mathf.Clamp01((Base + HeightMetres(x, z)) / MaxHeight);
             }
             data.SetHeights(0, 0, heights);
@@ -141,15 +217,19 @@ namespace MagicalLocomotion
             var meadow = new TerrainLayer { name = "ML_MeadowLayer", diffuseTexture = GrassTexture(ElementDatabase.Hex(0xD4F0CF), 11), tileSize = new Vector2(6f, 6f) };
             var hill = new TerrainLayer { name = "ML_HillLayer", diffuseTexture = GrassTexture(ElementDatabase.Hex(0xAEDDB3), 23), tileSize = new Vector2(8f, 8f) };
             data.terrainLayers = new[] { meadow, hill };
-            const int aRes = 128;
+            int aRes = Mathf.NextPowerOfTwo(128 * Tiles);
             data.alphamapResolution = aRes;
+            aRes = data.alphamapResolution;
             var alpha = new float[aRes, aRes, 2];
             for (int zi = 0; zi < aRes; zi++)
             for (int xi = 0; xi < aRes; xi++)
             {
-                float x = xi / (float)(aRes - 1) * Size - Size * 0.5f;
-                float z = zi / (float)(aRes - 1) * Size - Size * 0.5f;
-                float r = Mathf.Sqrt(x * x + z * z) + (Mathf.PerlinNoise(x * 0.1f, z * 0.1f) - 0.5f) * 10f;
+                float x = xi / (float)(aRes - 1) * WorldSize - WorldSize * 0.5f;
+                float z = zi / (float)(aRes - 1) * WorldSize - WorldSize * 0.5f;
+                // Every tile gets the same light meadow in its middle and greener hills around it.
+                float lx = Mathf.Repeat(x + Size * 0.5f, Size) - Size * 0.5f;
+                float lz = Mathf.Repeat(z + Size * 0.5f, Size) - Size * 0.5f;
+                float r = Mathf.Sqrt(lx * lx + lz * lz) + (Mathf.PerlinNoise(x * 0.1f, z * 0.1f) - 0.5f) * 10f;
                 float w = Band(r, 14f, 30f);
                 alpha[zi, xi, 0] = 1f - w;
                 alpha[zi, xi, 1] = w;
@@ -159,10 +239,10 @@ namespace MagicalLocomotion
             var go = Terrain.CreateTerrainGameObject(data);
             go.name = "Hills (Terrain)";
             go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(-Size * 0.5f, -Base, -Size * 0.5f);
+            go.transform.position = new Vector3(-WorldSize * 0.5f, -Base, -WorldSize * 0.5f);
             var t = go.GetComponent<Terrain>();
             t.heightmapPixelError = 4f;
-            t.basemapDistance = 200f;
+            t.basemapDistance = 200f * Tiles;
             t.drawInstanced = true;
             return t;
         }

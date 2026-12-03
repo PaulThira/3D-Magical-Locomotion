@@ -47,6 +47,7 @@ With Quest Link you can press Play in the editor with the headset on. The rig de
 | Take off (Air only) | A | Space |
 | Steer while flying (constant forward glide where you look) | left stick left / right, turn your head | A / D or ← / →, mouse |
 | Climb / sink while flying | hold A / hold B | hold Space / hold Left Ctrl or F |
+| Super speed on / off (Air, 4× flight speed) | double-tap A | double-tap Space |
 
 ## The eight elements and how they move
 
@@ -57,13 +58,13 @@ Each element has two layers: a **stride** (thumbstick: its own speed, accelerati
 | Element | Movement | Stride | Cast (right trigger) | Speed / Steadiness |
 |---|---|---|---|---|
 | ⚡ Electricity | **Lightning Blink** | quick, twitchy | hold: crackling bolt + target ring, release: instant teleport | very fast / chaotic |
-| 🔥 Fire | **Blaze Dash** | fast | explosive dash where the staff points, 3 charges, can chain in mid-air, flickers | fast / unsteady |
+| 🔥 Fire | **Blaze Blast** | fast | hold to blast a wobbly fire stream from the staff and ride it where it points: speed 1.5× → 4.5×, flame length ×1.25 per second held. Leaves a trail of flames → glowing embers → ash on the ground that slowly heals back to meadow (~45 s, `BurnTrail`). **Fire bomb:** hold Tab (both thumbsticks clicked on Quest; in Fire the wheel opens with Shift + Tab) to charge a swelling ball of fire at the staff, release to set off a huge explosion: the longer the charge, the bigger the fireball (+0.6× per second, up to 5×, `BlazeDash.BombGrowthPerSecond` / `BombMaxScale`), while the blast always covers 50% of the meadow area and throws you 50 m into the air (`FireBomb`, `BlazeDash.BombLaunchHeight`, 4 s cooldown) | fast / unsteady |
 | ✴ Light | **Radiant Beam** | normal | beam onto any surface, glide along the straight line at constant speed, no gravity | fast / perfectly steady |
 | ⛰ Earth | **Stone Leap** | slow, heavy (1.6× gravity), no drift, footsteps you feel. **Smashes whatever it bumps into** (not the floor, terrain or anything over 8 m) | hold to charge (rumble, a thump each second). 1 s = 1 pillar, 2 s = 3, 3 s = 5 … up to 30 s = 59. Hold an arrow key or Space (A on Quest) while charging to charge faster (`StoneLeap.BoostMultiplier`). Release: a pillar bursting up under your feet launches you onto a straight row of pillars in the direction you look, and you ride along their tops while each next pillar erupts just ahead of you. You ride at the charging speed (2 pillars per second, × the boost while a boost key is held) and drop off the far end. The pillars stand for 6 s | slow / rock steady |
 | 🌿 Nature | **Verdant Vine** | normal | grow a vine to a point, swing like a pendulum (stick pumps), release to fling | medium / organic |
-| 🌊 Water | **Tidal Glide** | momentum, low friction, sways with the current | hold to ride a growing wave | medium / smooth |
+| 🌊 Water | **Tidal Glide** | momentum, low friction, sways with the current | hold to raise a curling, painted-water wave under you and ride it where you look (A / D slide sideways). While you ride it swells (taller and wider) and the ride surges more and more; bigger waves (height × width) are faster. Let go and you glide on along its path, further the bigger the wave was (12 m for the initial wave, up to 250 m, `GlideDistance`), while the wave rolls on by itself, still growing, until it reaches the edge of the world and sinks away. Shape it with Shift + arrows (B + right stick on Quest): Up taller, Down lower, Left / Right stretch that side. Let go of Shift and it slowly returns to its initial size (2.5 m tall, 8 m wide). Tuning in `TidalGlide` | medium / smooth |
 | 🌙 Darkness | **Shadow Phase** | glide along the ground with normal gravity, **pass through walls** | hold to rush. Drawback: you can only switch away in open space | slow / steady |
-| 🌀 Air | **Zephyr Flight** | low gravity (0.2×), drifts, feather fall. **Jump to fly** (the only element that can fly): constant forward glide where you look, left / right slides, hold jump to climb (you keep your height when you let go), hold descend to sink, touch the ground to land | hold to soar in 3D where the staff points | medium / airy |
+| 🌀 Air | **Zephyr Flight** | low gravity (0.2×), drifts, feather fall. **Jump to fly** (the only element that can fly): constant forward glide where you look, left / right slides, hold jump to climb (you keep your height when you let go), hold descend to sink, touch the ground to land. **Double-tap jump for super speed** (4×, `ZephyrFlight.SuperSpeedMultiplier`); double-tap again or land to stop | hold to soar in 3D where the staff points | medium / airy |
 
 ## The Elemental Glade (default environment)
 

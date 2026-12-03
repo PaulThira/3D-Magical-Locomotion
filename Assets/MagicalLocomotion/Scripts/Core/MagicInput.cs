@@ -23,6 +23,9 @@ namespace MagicalLocomotion
     ///   1-8 pick directly, Q / E cycle,
     ///   Air flight: hold Space to climb, hold Left Ctrl / F to sink (B on Quest), Esc releases the cursor.
     ///   Arrow keys / Space (A on Quest) are also boost keys (Earth: charge faster while charging).
+    ///   Water: Shift + arrows resize the wave (B + right stick on Quest).
+    ///   Fire: Tab sets off the fire bomb (both thumbsticks clicked on Quest), so in Fire the wheel
+    ///   opens with Shift + Tab (hold or tap as usual; while it is open plain Tab works too).
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public class MagicInput : MonoBehaviour
@@ -57,10 +60,38 @@ namespace MagicalLocomotion
         public bool BoostHeld { get; private set; }
 
         /// <summary>
+        /// Fire bomb button, true on the frame it is pressed: Tab on desktop (only while TabIsFireBomb is set),
+        /// both thumbsticks clicked in at once on Quest.
+        /// </summary>
+        public bool FireBombPressed { get; private set; }
+        /// <summary>Fire bomb button held (Fire charges the bomb while it is held).</summary>
+        public bool FireBombHeld { get; private set; }
+        /// <summary>Fire bomb button released this frame (Fire sets the bomb off).</summary>
+        public bool FireBombReleased { get; private set; }
+        bool bombTabHolding;
+        bool bombChord;
+
+        /// <summary>
+        /// Set by the Fire mode: plain Tab sets off the fire bomb and the wheel moves to Shift + Tab
+        /// (plain Tab still works while the wheel is open, to confirm a tapped-open wheel).
+        /// </summary>
+        public bool TabIsFireBomb { get; set; }
+
+        /// <summary>
         /// Set by a mode while it uses the boost keys (Earth while charging): the arrow keys stop moving
         /// you (WASD still does) and Space / A stop jumping, so they only boost.
         /// </summary>
         public bool BoostKeysMode { get; set; }
+
+        /// <summary>Resize modifier held: Shift on desktop, B on Quest (Water: resize the wave).</summary>
+        public bool ModifierHeld { get; private set; }
+        /// <summary>
+        /// Resize direction while the modifier is held: arrow keys on desktop (x = right - left,
+        /// y = up - down), right thumbstick on Quest. Zero when the modifier is not held.
+        /// </summary>
+        public Vector2 ResizeAxis { get; private set; }
+        /// <summary>Set by a mode that resizes with modifier + arrows (Water): while the modifier is held the arrows (right stick on Quest) stop walking (turning) and only resize.</summary>
+        public bool ResizeKeysMode { get; set; }
 
         /// <summary>Set by the wheel: an element is currently hovered.</summary>
         public bool WheelHasChoice { get; set; }
@@ -68,7 +99,8 @@ namespace MagicalLocomotion
         [Tooltip("A wheel press shorter than this (seconds) with no element chosen toggles the wheel open instead of closing it on release.")]
         public float wheelTapTime = 0.3f;
 
-        InputAction xrMove, xrTurn, xrGrip, xrTrigger, xrPrev, xrNext, xrJump, xrDescend;
+        InputAction xrMove, xrTurn, xrGrip, xrTrigger, xrPrev, xrNext, xrJump, xrDescend, xrStickL, xrStickR;
+        bool bombChordPrev;
         bool turnLatched;
         bool gripLatched;
         bool triggerLatched;
@@ -91,24 +123,26 @@ namespace MagicalLocomotion
             xrNext = new InputAction("Next", InputActionType.Button, "<XRController>{LeftHand}/{SecondaryButton}");
             xrJump = new InputAction("Jump", InputActionType.Button, "<XRController>{RightHand}/{PrimaryButton}");
             xrDescend = new InputAction("Descend", InputActionType.Button, "<XRController>{RightHand}/{SecondaryButton}");
+            xrStickL = new InputAction("BombL", InputActionType.Button, "<XRController>{LeftHand}/{Primary2DAxisClick}");
+            xrStickR = new InputAction("BombR", InputActionType.Button, "<XRController>{RightHand}/{Primary2DAxisClick}");
         }
 
         void OnEnable()
         {
             xrMove.Enable(); xrTurn.Enable(); xrGrip.Enable(); xrTrigger.Enable();
-            xrPrev.Enable(); xrNext.Enable(); xrJump.Enable(); xrDescend.Enable();
+            xrPrev.Enable(); xrNext.Enable(); xrJump.Enable(); xrDescend.Enable(); xrStickL.Enable(); xrStickR.Enable();
         }
 
         void OnDisable()
         {
             xrMove.Disable(); xrTurn.Disable(); xrGrip.Disable(); xrTrigger.Disable();
-            xrPrev.Disable(); xrNext.Disable(); xrJump.Disable(); xrDescend.Disable();
+            xrPrev.Disable(); xrNext.Disable(); xrJump.Disable(); xrDescend.Disable(); xrStickL.Disable(); xrStickR.Disable();
         }
 
         void OnDestroy()
         {
             xrMove.Dispose(); xrTurn.Dispose(); xrGrip.Dispose(); xrTrigger.Dispose();
-            xrPrev.Dispose(); xrNext.Dispose(); xrJump.Dispose(); xrDescend.Dispose();
+            xrPrev.Dispose(); xrNext.Dispose(); xrJump.Dispose(); xrDescend.Dispose(); xrStickL.Dispose(); xrStickR.Dispose();
         }
 
         void Update()
@@ -123,6 +157,7 @@ namespace MagicalLocomotion
             JumpPressed = false;
             JumpHeld = false;
             DescendHeld = false;
+            bombChord = false;
 
             if (XRActive) ReadXR();
             else ReadDesktop();
@@ -131,6 +166,10 @@ namespace MagicalLocomotion
             WheelClosed = !WheelHeld && wasWheel;
             CastPressed = CastHeld && !wasCast;
             CastReleased = !CastHeld && wasCast;
+            FireBombHeld = bombChord;
+            FireBombPressed = bombChord && !bombChordPrev && !WheelHeld;
+            FireBombReleased = !bombChord && bombChordPrev;
+            bombChordPrev = bombChord;
 
             // The left stick is shared: while the wheel is open it chooses, it does not walk.
             if (WheelHeld)
@@ -145,6 +184,9 @@ namespace MagicalLocomotion
             Move = Deadzone(xrMove.ReadValue<Vector2>());
 
             Vector2 turn = xrTurn.ReadValue<Vector2>();
+            ModifierHeld = xrDescend.IsPressed();
+            ResizeAxis = ModifierHeld ? Deadzone(turn) : Vector2.zero;
+            if (ResizeKeysMode && ModifierHeld) { turn = Vector2.zero; turnLatched = true; } // the stick resizes, it does not turn
             if (!turnLatched && Mathf.Abs(turn.x) > 0.7f) { SnapTurn = Mathf.Sign(turn.x); turnLatched = true; }
             else if (Mathf.Abs(turn.x) < 0.3f) turnLatched = false;
 
@@ -165,6 +207,7 @@ namespace MagicalLocomotion
             JumpPressed = !BoostKeysMode && xrJump.WasPressedThisFrame();
             JumpHeld = !BoostKeysMode && xrJump.IsPressed();
             DescendHeld = xrDescend.IsPressed();
+            bombChord = xrStickL.IsPressed() && xrStickR.IsPressed();
         }
 
         void ReadDesktop()
@@ -177,6 +220,9 @@ namespace MagicalLocomotion
             bool right = kb.rightArrowKey.isPressed, left = kb.leftArrowKey.isPressed;
             BoostHeld = up || down || right || left || kb.spaceKey.isPressed;
             if (BoostKeysMode) up = down = right = left = false; // arrows only boost, they do not walk
+            ModifierHeld = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
+            ResizeAxis = ModifierHeld ? new Vector2((right ? 1f : 0f) - (left ? 1f : 0f), (up ? 1f : 0f) - (down ? 1f : 0f)) : Vector2.zero;
+            if (ResizeKeysMode && ModifierHeld) up = down = right = left = false; // Shift + arrows only resize
 
             Vector2 m = Vector2.zero;
             if (kb.wKey.isPressed || up) m.y += 1;
@@ -200,7 +246,13 @@ namespace MagicalLocomotion
             bool locked = Cursor.lockState == CursorLockMode.Locked;
 
             bool wheelWasOpen = WheelHeld;
-            WheelHeld = WheelFromButton(kb.tabKey.isPressed);
+            bool shift = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
+            // Fire: a plain Tab press (wheel closed) starts holding the bomb until Tab is released.
+            if (TabIsFireBomb && !shift && !wheelWasOpen && kb.tabKey.wasPressedThisFrame) bombTabHolding = true;
+            if (!kb.tabKey.isPressed || !TabIsFireBomb) bombTabHolding = false;
+            bool tabForWheel = kb.tabKey.isPressed && !bombTabHolding && (!TabIsFireBomb || shift || wheelWasOpen);
+            bombChord = bombTabHolding;
+            WheelHeld = WheelFromButton(tabForWheel);
             Vector2 delta = mouse.delta.ReadValue();
             if (WheelHeld)
             {

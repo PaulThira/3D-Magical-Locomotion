@@ -56,9 +56,9 @@ namespace MagicalLocomotion
             },
             new ElementInfo
             {
-                Element = MagicElement.Fire, DisplayName = "Fire", MovementName = "Blaze Dash",
-                Description = "Explosive bursts of speed, hard to steer.",
-                CastHint = "Pull trigger to dash where the staff points (3 charges)",
+                Element = MagicElement.Fire, DisplayName = "Fire", MovementName = "Blaze Blast",
+                Description = "Ride your own fire blast: the longer you hold, the faster and longer it gets.",
+                CastHint = "Hold trigger to blast fire and ride it. Hold Tab (both sticks) to charge a fire bomb, release to blow. Shift+Tab: wheel",
                 Color = Hex(0xE8578A), GlyphColor = Hex(0xE7C77A), GlowColor = Hex(0xFF7A45),
                 Speed = 0.85f, Steadiness = 0.5f, GravityScale = 1f,
             },
@@ -90,7 +90,7 @@ namespace MagicalLocomotion
             {
                 Element = MagicElement.Water, DisplayName = "Water", MovementName = "Tidal Glide",
                 Description = "Flow with momentum, like surfing a current.",
-                CastHint = "Hold trigger to ride a growing wave",
+                CastHint = "Hold trigger to ride a wave. Shift + arrows (B + right stick): shape it",
                 Color = Hex(0x2B3D73), GlyphColor = Hex(0xE9EDF5), GlowColor = Hex(0x6FC6FF),
                 Speed = 0.65f, Steadiness = 0.8f, GravityScale = 1f,
             },
@@ -106,7 +106,7 @@ namespace MagicalLocomotion
             {
                 Element = MagicElement.Air, DisplayName = "Air", MovementName = "Zephyr Flight",
                 Description = "Weightless flight and gentle floating.",
-                CastHint = "Jump to take off: you glide forward, left / right to steer, hold jump to climb, Ctrl / F to sink",
+                CastHint = "Jump to take off: you glide forward, left / right to steer, hold jump to climb, Ctrl / F to sink, double-tap jump for super speed",
                 Color = Hex(0xB9BCCB), GlyphColor = Hex(0xF4F5FA), GlowColor = Hex(0xDDEBFF),
                 Speed = 0.6f, Steadiness = 0.6f, GravityScale = 0.2f,
             },
