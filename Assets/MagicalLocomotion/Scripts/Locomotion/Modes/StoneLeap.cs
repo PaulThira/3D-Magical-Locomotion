@@ -22,7 +22,7 @@ namespace MagicalLocomotion
         public override MagicElement Element => MagicElement.Earth;
 
         /// <summary>Objects bigger than this (metres, largest bounds axis) are too big to smash.</summary>
-        public static float MaxSmashSize = 8f;
+        public static float MaxSmashSize = 80f;
         /// <summary>Contacts whose normal points up more than this are the floor and are never smashed.</summary>
         const float FloorNormalY = 0.7f;
 
@@ -61,6 +61,27 @@ namespace MagicalLocomotion
         bool wasGrounded = true;
         float fallSpeed;
 
+        // Craters: with Earth, every fall of at least MinCraterFall (off a cliff, off the end of the pillar
+        // row, a jump) digs a crater where you land (MeteorCrater: depth 5 % of the fall) and blows the
+        // plants and trees around it apart. Meteor: in the air, hold Shift + Space (B + A on Quest) to
+        // plunge faster. A meteor dive, or any fall of MinMeteorFall or more, also buries you in the crater
+        // floor for a moment.
+        /// <summary>Gravity multiplier while plunging.</summary>
+        public static float MeteorGravity = 3f;
+        /// <summary>Shortest fall (m, from the highest point since you left the ground) that digs a crater.</summary>
+        public static float MinCraterFall = 1.5f;
+        /// <summary>Falls at least this high (m) bury you in the crater floor even without a meteor dive.</summary>
+        public static float MinMeteorFall = 6f;
+        /// <summary>How long you stay buried in the crater floor after the impact.</summary>
+        public static float BurySeconds = 0.2f;
+        /// <summary>How deep under the crater floor you are buried (m).</summary>
+        public static float BuryDepth = 0.6f;
+        bool meteor;
+        float airPeak, buryTimer;
+        Vector3 buryFloor;
+
+        public override bool CanExit => buryTimer <= 0f;
+
         protected override void OnSetup()
         {
             // Warm up the pillar shapes and materials so the first eruption does not hitch.
@@ -68,8 +89,18 @@ namespace MagicalLocomotion
             _ = RockPillar.Materials;
         }
 
-        public override void Enter() { chargeTime = 0f; chargeSeconds = 0; charging = false; rising = riding = false; }
-        public override void Exit() { charging = false; rising = riding = false; L.Input.BoostKeysMode = false; }
+        public override void Enter()
+        {
+            chargeTime = 0f; chargeSeconds = 0; charging = false; rising = riding = false;
+            meteor = false; buryTimer = 0f; airPeak = L.Rig.Feet.y;
+        }
+
+        public override void Exit()
+        {
+            charging = false; rising = riding = false; L.Input.BoostKeysMode = false;
+            meteor = false;
+            if (buryTimer > 0f) Unbury();
+        }
 
         /// <summary>Pillars for a hold of this many seconds: 1 s = 1, 2 s = 3, 3 s = 5 ... (capped at 30 s).</summary>
         public static int PillarCount(float holdSeconds)
@@ -85,13 +116,33 @@ namespace MagicalLocomotion
             {
                 RideTick(dt);
                 fallSpeed = 0f;
+                airPeak = L.Rig.Feet.y; // a fall off the end of the row counts from up here
                 wasGrounded = L.Grounded;
                 return;
             }
 
+            if (buryTimer > 0f) { BuryTick(dt); return; }
+
+            // Meteor: the highest point since leaving the ground, and Shift + Space held in the air.
+            float feetY = L.Rig.Feet.y;
+            if (L.Grounded) { airPeak = feetY; meteor = false; }
+            else
+            {
+                airPeak = Mathf.Max(airPeak, feetY);
+                if (!meteor && !charging && L.Input.ModifierHeld && L.Input.JumpHeld)
+                {
+                    meteor = true;
+                    Fx.Burst(L.Rig.BodyCenter, Info, 40, 3f, true, 0.12f);
+                    Haptic(0.8f, 0.12f);
+                    Haptic(0.8f, 0.12f, false);
+                }
+            }
+            if (meteor && Time.frameCount % 2 == 0)
+                Fx.Streak(L.Rig.Feet + Random.insideUnitSphere * 0.5f, L.Rig.Feet + Vector3.up * 2.5f + Random.insideUnitSphere * 0.5f, Info, 3, 0.15f);
+
             // Heavy, immediate, no drift.
             L.Steer(3f, L.Grounded ? 20f : 2f, dt);
-            L.ApplyGravity(Info.GravityScale, dt);
+            L.ApplyGravity(Info.GravityScale * (meteor ? MeteorGravity : 1f), dt, meteor ? -60f : -30f);
             L.TryJump(4.5f);
 
             if (L.CastPressed && L.Grounded)
@@ -159,6 +210,17 @@ namespace MagicalLocomotion
             // Landing impact.
             if (L.Grounded && !wasGrounded)
             {
+                float fell = airPeak - L.Rig.Feet.y;
+                bool dive = meteor;
+                meteor = false;
+                if (fell >= MinCraterFall)
+                {
+                    fallSpeed = 0f;
+                    wasGrounded = true;
+                    airPeak = L.Rig.Feet.y;
+                    MeteorImpact(fell, dive || fell >= MinMeteorFall);
+                    return;
+                }
                 if (fallSpeed < -5f)
                 {
                     float k = Mathf.InverseLerp(5f, 16f, -fallSpeed);
@@ -170,6 +232,58 @@ namespace MagicalLocomotion
             }
             if (L.Grounded) fallSpeed = 0f;
             wasGrounded = L.Grounded;
+        }
+
+        /// <summary>
+        /// Landing after a fall: a crater 5 % as deep as the fall (MeteorCrater.DepthPerHeight), the plants
+        /// and trees around it torn apart and thrown (further for bigger falls), and, if
+        /// <paramref name="bury"/>, you sunk into the crater floor for a moment.
+        /// No crater when you land on something above the terrain (a pillar, a rock): only the blast.
+        /// </summary>
+        void MeteorImpact(float fell, bool bury)
+        {
+            Vector3 feet = L.Rig.Feet;
+            float depth = fell * MeteorCrater.DepthPerHeight;
+            float radius = Mathf.Max(MeteorCrater.MinRadius, depth * MeteorCrater.RadiusPerDepth);
+            bool dug = MeteorCrater.Dig(feet, depth, radius, out float floorY);
+            MeteorCrater.Scatter(feet, radius, Mathf.Clamp(fell / 30f, 0.3f, 2.5f), L.Controller);
+
+            float big = Mathf.InverseLerp(MinCraterFall, 40f, fell);
+            Fx.Burst(feet + Vector3.up * 0.3f, Info, (int)Mathf.Lerp(40f, 160f, big), 3f + radius * 0.4f + 3f * big, true, 0.12f + 0.08f * big);
+            Fx.Burst(feet + Vector3.up * 0.5f, Info, (int)Mathf.Lerp(20f, 90f, big), 2f + 3f * big, false, 0.25f);
+            if (fell >= MinMeteorFall) { Fx.Flash(Info.GlowColor, 0.55f); L.Staff.Pulse(); }
+            Haptic(0.5f + 0.5f * big, 0.2f + 0.25f * big);
+            Haptic(0.5f + 0.5f * big, 0.2f + 0.25f * big, false);
+            if (!bury || !dug) return;
+
+            // Buried: sunk into the crater floor, still, for BurySeconds.
+            buryFloor = new Vector3(feet.x, floorY, feet.z);
+            L.Velocity = Vector3.zero;
+            L.Controller.enabled = false;
+            L.Teleport(buryFloor + Vector3.down * BuryDepth);
+            buryTimer = BurySeconds;
+        }
+
+        void BuryTick(float dt)
+        {
+            L.Velocity = Vector3.zero;
+            buryTimer -= dt;
+            if (buryTimer > 0f) return;
+            Unbury();
+            Fx.Burst(buryFloor + Vector3.up * 0.2f, Info, 40, 2.5f, true, 0.12f);
+            Haptic(0.6f, 0.1f);
+            Haptic(0.6f, 0.1f, false);
+        }
+
+        /// <summary>Back up onto the crater floor.</summary>
+        void Unbury()
+        {
+            buryTimer = 0f;
+            L.Teleport(buryFloor + Vector3.up * 0.05f);
+            L.Controller.enabled = true;
+            airPeak = buryFloor.y;
+            wasGrounded = true;
+            fallSpeed = 0f;
         }
 
         public override void OnControllerHit(ControllerColliderHit hit)
@@ -244,7 +358,7 @@ namespace MagicalLocomotion
                               Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                           && !hit.collider.transform.IsChildOf(L.transform);
                 rowGround.Add(ok ? hit.point : new Vector3(float.NaN, 0f, 0f));
-                if (ok) { lastTop = hit.point.y + height - 0.1f; anyGround = true; }
+                if (ok) { lastTop = hit.point.y + PillarHeight(height, i) - 0.1f; anyGround = true; }
                 rowTop.Add(lastTop); // over a gap you keep the height of the last pillar
             }
 
@@ -274,11 +388,22 @@ namespace MagicalLocomotion
             {
                 // In mid-air (or nothing to stand on ahead): just raise the whole row, no ride.
                 for (int i = 0; i < count; i++)
-                    if (!float.IsNaN(rowGround[i].x)) StonePillar.Spawn(rowGround[i], height, i * EruptStagger);
+                    if (!float.IsNaN(rowGround[i].x)) StonePillar.Spawn(rowGround[i], PillarHeight(height, i), i * EruptStagger);
             }
         }
 
         static float RowDistance(int i) => FirstPillarDistance + i * PillarSpacing;
+
+        /// <summary>Every this many pillars along the row, the pillars step up by <see cref="StepHeight"/>.</summary>
+        public static int StepEvery = 5;
+        /// <summary>Metres each step adds: pillars 1-5 stand at the launch height, 6-10 are 5 m taller, and so on.</summary>
+        public static float StepHeight = 5f;
+
+        /// <summary>
+        /// Height of pillar i (0 = the first one ahead of you): a staircase, so the longer you charge
+        /// (more pillars), the higher the row climbs. Up to 59 pillars = 11 steps = 55 m extra.
+        /// </summary>
+        static float PillarHeight(float baseHeight, int i) => baseHeight + (i / Mathf.Max(1, StepEvery)) * StepHeight;
 
         /// <summary>
         /// Rise to the top of the launch, then ride along the tops of the row. The ride speed is the
@@ -337,7 +462,10 @@ namespace MagicalLocomotion
             if (idx <= 0f) return Mathf.Lerp(rideStartY, rowTop[0], Mathf.Clamp01(d / FirstPillarDistance));
             int i = Mathf.Min(Mathf.FloorToInt(idx), rowTop.Count - 1);
             int n = Mathf.Min(i + 1, rowTop.Count - 1);
-            return Mathf.Lerp(rowTop[i], rowTop[n], idx - i);
+            float f = idx - i;
+            // A step up (every StepEvery pillars): hop up early, before you reach the taller pillar's side.
+            if (rowTop[n] > rowTop[i] + 0.5f) return Mathf.Lerp(rowTop[i], rowTop[n], MagicBuild.Smooth01(f / 0.3f));
+            return Mathf.Lerp(rowTop[i], rowTop[n], f);
         }
 
         /// <summary>Raises the next pillars so they are up just before you reach them.</summary>
@@ -348,7 +476,7 @@ namespace MagicalLocomotion
             {
                 if (!float.IsNaN(rowGround[nextErupt].x))
                 {
-                    StonePillar.Spawn(rowGround[nextErupt], rowHeight);
+                    StonePillar.Spawn(rowGround[nextErupt], PillarHeight(rowHeight, nextErupt));
                     Fx.Burst(rowGround[nextErupt] + Vector3.up * 0.2f, Info, 12, 1.5f, true, 0.08f);
                 }
                 nextErupt++;

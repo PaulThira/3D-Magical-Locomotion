@@ -52,6 +52,13 @@ namespace MagicalLocomotion.EditorTools
         {
             foreach (var old in scene.GetRootGameObjects().Where(g => g.name == RootName || g.name == SpawnName))
                 Object.DestroyImmediate(old);
+            // Loose terrains next to the meadow (e.g. made with "Create Neighbor Terrains"): the meadow
+            // brings its own hills, so they go too.
+            foreach (var stray in scene.GetRootGameObjects().Where(g => g.GetComponent<Terrain>() != null))
+            {
+                Debug.Log("[Magical Locomotion] Removing loose terrain " + stray.name + " (the meadow has its own hills).");
+                Object.DestroyImmediate(stray);
+            }
 
             try
             {
@@ -66,8 +73,10 @@ namespace MagicalLocomotion.EditorTools
 
                 EditorUtility.DisplayProgressBar("Magical Locomotion", "Saving generated assets...", 0.8f);
                 GeneratedAssetBaker.Bake(root.gameObject, GeneratedDir);
+                // Only rocks and water are batched as static: plants and trees stay movable, because Nature
+                // makes them grow, Earth throws them about and Light turns them to chrome while you play.
                 foreach (Transform group in root)
-                    if (group.name != "Ambience") GeneratedAssetBaker.MarkStatic(group);
+                    if (group.name == "Rocks" || group.name == "River And Lake") GeneratedAssetBaker.MarkStatic(group);
                 Undo.RegisterCreatedObjectUndo(root.gameObject, "Add Meadow");
 
                 // Spawn point: pressing Play builds the XR / desktop rig and the magic wheel here.

@@ -8,7 +8,7 @@ namespace MagicalLocomotion
     /// keep holding and you glide along that straight line at constant speed, untouched by gravity.
     /// Let go to stop and drop gently.
     /// </summary>
-    public class RadiantBeam : ElementLocomotion
+    public partial class RadiantBeam : ElementLocomotion
     {
         public override MagicElement Element => MagicElement.Light;
 
@@ -29,12 +29,18 @@ namespace MagicalLocomotion
             var add = MagicMaterials.Additive();
             halo = WorldLine("Light Beam Halo", add, 0.14f, new Color(Info.GlowColor.r, Info.GlowColor.g, Info.GlowColor.b, 0.35f));
             beam = WorldLine("Light Beam", add, 0.035f, Color.white);
+            SetupPrism();
+            SetupNuclear();
         }
 
-        public override void Exit() { StopBeam(); fizzle = 0f; }
+        public override void Enter() { EnterPrism(); EnterNuclear(); }
+        public override void Exit() { StopBeam(); fizzle = 0f; ExitPrism(); ExitNuclear(); }
 
         public override void Tick(float dt)
         {
+            if (PrismTick(dt)) return;
+            NuclearTick();
+
             if (L.CastPressed) TryStartBeam();
             if (beaming && !L.CastHeld) StopBeam();
 
@@ -76,7 +82,9 @@ namespace MagicalLocomotion
                 return;
             }
 
-            BaseStride(4.2f, 12f, 5f, dt);
+            // Like BaseStride, but Space (A) does not jump: it aims the prism dash.
+            L.Steer(4.2f, L.Grounded ? 12f : 12f * 0.35f, dt);
+            L.ApplyGravity(Info.GravityScale, dt);
             L.Integrate(dt);
 
             if (fizzle > 0f)
