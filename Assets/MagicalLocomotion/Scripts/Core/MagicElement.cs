@@ -50,7 +50,7 @@ namespace MagicalLocomotion
             {
                 Element = MagicElement.Electricity, DisplayName = "Electricity", MovementName = "Lightning Blink",
                 Description = "Snap from point to point along a bolt.",
-                CastHint = "Hold trigger to aim the bolt, release to blink",
+                CastHint = "Hold trigger to aim, release to blink. Tab: up into the storm clouds, then trigger or Tab: strike down into the nearest tree or water",
                 Color = Hex(0xF2D64B), GlyphColor = Hex(0x6E7183), GlowColor = Hex(0xFFE66B),
                 Speed = 1.0f, Steadiness = 0.25f, GravityScale = 1f,
             },
@@ -66,7 +66,7 @@ namespace MagicalLocomotion
             {
                 Element = MagicElement.Light, DisplayName = "Light", MovementName = "Radiant Beam",
                 Description = "Ride a perfectly straight beam of light.",
-                CastHint = "Hold trigger to cast a beam and glide along it",
+                CastHint = "Hold trigger to cast a beam and glide along it. Plants turn to chrome: hold Space (A) where you look, longer = further, the beam bounces off up to 10, release to dash along it at 200 km/h (10x by day). In the air Tab (both sticks): nuclear light turns the ground below to chrome, bigger the higher you are; inside it Tab teleports you to its edge where you point. Shift+Tab: wheel",
                 Color = Hex(0xF6EBCB), GlyphColor = Hex(0x5A4636), GlowColor = Hex(0xFFF4C9),
                 Speed = 0.9f, Steadiness = 1.0f, GravityScale = 1f,
             },
@@ -74,7 +74,7 @@ namespace MagicalLocomotion
             {
                 Element = MagicElement.Earth, DisplayName = "Earth", MovementName = "Stone Leap",
                 Description = "Heavy, grounded and rock steady. Smashes what it hits.",
-                CastHint = "Hold trigger: each second adds 2 pillars (1, 3, 5 ...). Release: ride the row as it erupts ahead",
+                CastHint = "Hold trigger: each second adds 2 pillars (1, 3, 5 ...), every 5 pillars step up 5 m. Release: ride the row as it erupts ahead. Every fall digs a crater where you land. In the air hold Shift+Space (B+A): meteor dive",
                 Color = Hex(0xEE9A6E), GlyphColor = Hex(0xB9C8D8), GlowColor = Hex(0xF2B27C),
                 Speed = 0.35f, Steadiness = 1.0f, GravityScale = 1.6f,
             },
@@ -82,7 +82,7 @@ namespace MagicalLocomotion
             {
                 Element = MagicElement.Nature, DisplayName = "Nature", MovementName = "Verdant Vine",
                 Description = "Swing on living vines.",
-                CastHint = "Pull trigger to grow a vine, hold to swing, release to fling",
+                CastHint = "Pull trigger to grow a vine, hold to swing, release to fling. Hold Space (A) first: a longer, stronger, lusher vine, up to 2 km after 5 s. Vines hook only to plants and trees, and the plants there grow 4x bigger and 4x more every second. Hold a direction + Space (stick + A): plants grow that way, bigger and lusher the longer you hold. Dense plants around you = more control",
                 Color = Hex(0x146257), GlyphColor = Hex(0xE2C27A), GlowColor = Hex(0x8BE07A),
                 Speed = 0.7f, Steadiness = 0.7f, GravityScale = 1f,
             },
@@ -90,7 +90,7 @@ namespace MagicalLocomotion
             {
                 Element = MagicElement.Water, DisplayName = "Water", MovementName = "Tidal Glide",
                 Description = "Flow with momentum, like surfing a current.",
-                CastHint = "Hold trigger to ride a wave. Shift + arrows (B + right stick): shape it",
+                CastHint = "Hold trigger to ride a wave. Shift + arrows (B + right stick): shape it. Tab (both sticks): become a river. Touch a river to ride it: Up/U faster, Down/D slower, Shift (B) off. Wave + river together: a lake that takes you across. Shift+Tab: wheel",
                 Color = Hex(0x2B3D73), GlyphColor = Hex(0xE9EDF5), GlowColor = Hex(0x6FC6FF),
                 Speed = 0.65f, Steadiness = 0.8f, GravityScale = 1f,
             },
@@ -98,7 +98,7 @@ namespace MagicalLocomotion
             {
                 Element = MagicElement.Darkness, DisplayName = "Darkness", MovementName = "Shadow Phase",
                 Description = "Become shadow and walk through solid matter.",
-                CastHint = "Hold trigger to rush. You can only leave the shadow in open space",
+                CastHint = "Point at a shadow path, pull trigger to slip into that shadow. No shadow near: hold to rush. Moon up: 10x range and speed, Shift+Space (B+A): teleport where you point. Leave only in open space",
                 Color = Hex(0x55205C), GlyphColor = Hex(0xE6E1EE), GlowColor = Hex(0x7A3C8C),
                 Speed = 0.4f, Steadiness = 0.9f, GravityScale = 1f, AdditiveFx = false,
             },

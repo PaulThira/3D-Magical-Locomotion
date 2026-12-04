@@ -26,6 +26,7 @@ namespace MagicalLocomotion
     ///   Water: Shift + arrows resize the wave (B + right stick on Quest).
     ///   Fire: Tab sets off the fire bomb (both thumbsticks clicked on Quest), so in Fire the wheel
     ///   opens with Shift + Tab (hold or tap as usual; while it is open plain Tab works too).
+    ///   Water: the same button (Tab / both thumbsticks) toggles the river form; the wheel is on Shift + Tab too.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public class MagicInput : MonoBehaviour
@@ -72,7 +73,8 @@ namespace MagicalLocomotion
         bool bombChord;
 
         /// <summary>
-        /// Set by the Fire mode: plain Tab sets off the fire bomb and the wheel moves to Shift + Tab
+        /// Set by the Fire mode (fire bomb) and the Water mode (river form toggle): plain Tab presses the
+        /// FireBomb* button (the mode's special power) and the wheel moves to Shift + Tab
         /// (plain Tab still works while the wheel is open, to confirm a tapped-open wheel).
         /// </summary>
         public bool TabIsFireBomb { get; set; }
@@ -92,6 +94,12 @@ namespace MagicalLocomotion
         public Vector2 ResizeAxis { get; private set; }
         /// <summary>Set by a mode that resizes with modifier + arrows (Water): while the modifier is held the arrows (right stick on Quest) stop walking (turning) and only resize.</summary>
         public bool ResizeKeysMode { get; set; }
+
+        /// <summary>
+        /// Riding speed control while carried on a river (Water): +1 faster, -1 slower. Desktop: Up arrow or
+        /// U = faster, Down arrow or D = slower. Quest: left stick up / down.
+        /// </summary>
+        public float RiverSpeedAxis { get; private set; }
 
         /// <summary>Set by the wheel: an element is currently hovered.</summary>
         public bool WheelHasChoice { get; set; }
@@ -182,6 +190,7 @@ namespace MagicalLocomotion
         void ReadXR()
         {
             Move = Deadzone(xrMove.ReadValue<Vector2>());
+            RiverSpeedAxis = Move.y;
 
             Vector2 turn = xrTurn.ReadValue<Vector2>();
             ModifierHeld = xrDescend.IsPressed();
@@ -214,10 +223,11 @@ namespace MagicalLocomotion
         {
             var kb = Keyboard.current;
             var mouse = Mouse.current;
-            if (kb == null || mouse == null) { Move = Vector2.zero; CastHeld = false; BoostHeld = false; WheelHeld = WheelFromButton(false); return; }
+            if (kb == null || mouse == null) { Move = Vector2.zero; RiverSpeedAxis = 0f; CastHeld = false; BoostHeld = false; WheelHeld = WheelFromButton(false); return; }
 
             bool up = kb.upArrowKey.isPressed, down = kb.downArrowKey.isPressed;
             bool right = kb.rightArrowKey.isPressed, left = kb.leftArrowKey.isPressed;
+            RiverSpeedAxis = (up || kb.uKey.isPressed ? 1f : 0f) - (down || kb.dKey.isPressed ? 1f : 0f);
             BoostHeld = up || down || right || left || kb.spaceKey.isPressed;
             if (BoostKeysMode) up = down = right = left = false; // arrows only boost, they do not walk
             ModifierHeld = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;

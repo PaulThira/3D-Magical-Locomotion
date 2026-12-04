@@ -19,8 +19,11 @@ namespace MagicalLocomotion
     /// - Shift + Left: stretches the left side, Shift + Right: stretches the right side.
     /// While Shift is held the arrow keys only shape the wave (WASD still moves). Let go of Shift and
     /// your shaping slowly goes back to the initial size (the swell from riding comes on top).
+    ///
+    /// Special power - river form: Tab (both thumbsticks on Quest) turns you into a river that leaves a
+    /// lasting river behind you, which carries you again whenever Water is selected. See TidalGlide.River.cs.
     /// </summary>
-    public class TidalGlide : ElementLocomotion
+    public partial class TidalGlide : ElementLocomotion
     {
         public override MagicElement Element => MagicElement.Water;
 
@@ -90,7 +93,8 @@ namespace MagicalLocomotion
         public float WaveLeftWidth => leftWidth;
         public float WaveRightWidth => rightWidth;
 
-        public override bool KeepsStateOnWrap => true; // keep riding across the world edge
+        // Keep riding a wave across the world edge; a river ride ends there (the river does not go on).
+        public override bool KeepsStateOnWrap => !onRail;
 
         /// <summary>
         /// How many times bigger than the initial wave this one is (1 = initial size): the height ratio
@@ -119,11 +123,13 @@ namespace MagicalLocomotion
             rise = 0f;
             riding = false;
             L.Input.ResizeKeysMode = true;
+            EnterRiverState();
         }
 
         public override void Exit()
         {
             L.Input.ResizeKeysMode = false;
+            ExitRiverState();
             if (riding) EndRide(); // the wave rolls on without you
             riding = false;
         }
@@ -131,15 +137,27 @@ namespace MagicalLocomotion
         public override void Tick(float dt)
         {
             ShapeWave(dt);
+            if (!L.Input.CastHeld) waitCastRelease = false;
+            if (!TryMakeLake()) UpdateRiverToggle(); // wave + river together make a lake
 
-            bool wantRide = L.CastHeld;
-            if (wantRide && !riding) StartRide();
+            if (riverForm)
+            {
+                RiverFormMove(dt);
+                L.Integrate(dt);
+                RiverFormAfterMove(dt);
+                return;
+            }
+
+            bool wantRide = L.CastHeld && !waitCastRelease;
+            if (wantRide && !riding) { if (onRail) StepOffRiver(glide: false); StartRide(); }
             if (!wantRide && riding) EndRide();
 
             if (riding) Ride(dt);
-            else Glide(dt);
+            else if (!RideRiver(dt)) Glide(dt);
 
             L.Integrate(dt);
+            if (onRail) L.MarkGrounded(); // carried on the river (the controller is off meanwhile)
+            CheckLakeTeleport();          // into a lake: out on the opposite shore
 
             hapticTimer -= dt;
             if (riding && hapticTimer <= 0f)

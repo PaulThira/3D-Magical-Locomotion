@@ -8,7 +8,7 @@ namespace MagicalLocomotion
     /// the staff points; releasing it turns you into lightning and you are instantly there.
     /// Walking is quick and twitchy.
     /// </summary>
-    public class LightningBlink : ElementLocomotion
+    public partial class LightningBlink : ElementLocomotion
     {
         public override MagicElement Element => MagicElement.Electricity;
 
@@ -22,6 +22,7 @@ namespace MagicalLocomotion
         float jagTimer;
         float cooldown;
         float twitchTimer;
+        bool waitRelease; // after a strike, let go of the trigger before the next blink
 
         protected override void OnSetup()
         {
@@ -32,11 +33,13 @@ namespace MagicalLocomotion
             marker.loop = true;
         }
 
-        public override void Exit() => SetAiming(false);
+        public override void Exit() { SetAiming(false); ExitCloud(); }
 
         public override void Tick(float dt)
         {
             cooldown -= dt;
+            if (CloudTick(dt)) return;
+            if (waitRelease && !L.CastHeld) waitRelease = false;
 
             // Quick, slightly jittery stride.
             BaseStride(4.8f, 14f, 5f, dt);
@@ -53,7 +56,7 @@ namespace MagicalLocomotion
             }
             L.Integrate(dt);
 
-            if (L.CastHeld && cooldown <= 0f)
+            if (L.CastHeld && cooldown <= 0f && !waitRelease)
             {
                 SetAiming(true);
                 target = FindTarget();
@@ -135,9 +138,9 @@ namespace MagicalLocomotion
             MagicBuild.SetPoints(boltCore, pts);
         }
 
-        void DrawMarker(Vector3 p)
+        void DrawMarker(Vector3 p, float radius = 0.45f)
         {
-            var pts = MagicBuild.GroundCircle(0.45f + 0.05f * Mathf.Sin(Time.time * 20f), 24);
+            var pts = MagicBuild.GroundCircle(radius * (1f + 0.11f * Mathf.Sin(Time.time * 20f)), 24);
             for (int i = 0; i < pts.Length; i++) pts[i] += p + Vector3.up * 0.05f;
             MagicBuild.SetPoints(marker, pts);
         }

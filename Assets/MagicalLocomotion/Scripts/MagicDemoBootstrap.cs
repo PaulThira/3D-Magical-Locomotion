@@ -29,6 +29,9 @@ namespace MagicalLocomotion
         [Tooltip("Which world to build around the player.")]
         public Environment environment = Environment.FantasyGlade;
 
+        [Tooltip("A moving sun: the game starts at sunrise, the sun crosses the sky casting shadows, then night falls (see SunCycle).")]
+        public bool sunCycle = true;
+
         [Tooltip("Bloom/vignette on desktop. Off in XR for Quest performance unless enabled below.")]
         public bool postProcessingDesktop = true;
         public bool postProcessingXR = false;
@@ -40,6 +43,7 @@ namespace MagicalLocomotion
                 if (cam.GetComponentInParent<PlayerRig>() == null) cam.gameObject.SetActive(false);
 
             SkyAndLight.Apply();
+            if (sunCycle && FindFirstObjectByType<SunCycle>() == null) SunCycle.Create();
             Vector3 spawn = transform.position;
             switch (environment)
             {
