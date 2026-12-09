@@ -77,8 +77,9 @@ A full-view **control panel** (`SpellCreator`), laid out like a character creato
 Open it anywhere: **Shift + Space** (B + A on Quest), or click the magic wheel's **centre**. You and the world behind
 it stop while it is open; it does not open while your element cannot be stopped (e.g. inside a wall as a shadow).
 
-- **Top bar:** tabs **ELEMENTS**, **PATH**, **LOOK**, **STATS**.
-- **Left, the spell card:** the **BASIC** and **ADVANCED** element slots (click one to select it), the spell's name
+- **Top bar:** tabs **ELEMENTS**, **PATH**, **LOOK**, **BLAST**, **STATS** (keys 1–5).
+- **Left, the spell card:** the **BASIC** and **ADVANCED** element slots (click one to select it), below them
+  **SPECIAL 1** and **SPECIAL 2** to merge a second combo (see Four-element spells), the spell's name
   (Fire + Water = Steam ...), recipe and moves. Below it the **spell book**: click a saved spell to load its
   elements and drawings.
 - **Centre, the sketch stage.**
@@ -101,13 +102,52 @@ Drawing works like a 3D sketching app (`SpellSketch.cs`): you draw on a **plane 
   line is copied to the other side), and three stroke profiles: **Round**, **Flat**, **Ribbon** (tapered).
 - Drawings are saved with the spell when you bind it (PlayerPrefs, one per spell, `SketchStore`).
 
+### The BLAST shape (ride your own shape)
+
+The **BLAST** tab (key 4) is a small 3D shape editor in the style of Gravity Sketch (`SpellCreator.Blast.cs`). It
+shows you (1.8 m tall) on a 2 m grid with a gold arrow where you ride. **Once a spell has a blast shape, its trigger
+move becomes Blast Ride** (`BlastRide`): it replaces the first element's basic move and plays like Water's wave, with
+your shape instead of water. Hold the trigger and the shape rises under you and surges forward where you look (A / D
+slide sideways); it slowly grows and surges while you ride; let go and you glide off while the shape rushes on and
+shrinks away (`BlastShape`). You always stand **on top of the shape**: above the figure if the shape is under it, otherwise on top of its middle. A gold disc in the editor shows the spot.
+Bigger shapes go faster, and the spell's speed adds to it. Without a blast shape nothing changes.
+
+- **Primitives:** Sphere, Cube, Cylinder, Cone, Torus. Pick one and click in the stage to place it (1 m across) on
+  the drawing plane.
+- **Select:** click a piece to select it (it turns gold), drag to move it.
+- **Tube:** draw a line; it becomes a solid tube. **Surface:** draw two lines; a sheet is stretched between them.
+- **The selected piece:** Bigger / Smaller, Wider / Taller / Longer, Turn / Tilt / Roll (15°), Duplicate, Delete
+  (or the Delete key). **Reverse** (or Shift on desktop) makes the stretch and turn buttons go the other way.
+- **Mirror:** each new piece gets a copy on the other side of the middle. Undo / Redo / Clear / Reset view as in
+  the other tabs; turn the stage and move the drawing plane the same way.
+- The shape is saved with the spell's drawings; the spell book marks spells with one `#blast`.
+
+### 3D shapes in the LOOK (each one a way to travel)
+
+Under the stroke tools, the **LOOK** tab has a **3D SHAPE** row: **None**, **Sphere**, **Capsule**, **Tube**, **Disc** or
+**Cube**. The shape appears around the figure as part of the spell's look, at its riding size, and **Smaller /
+Bigger** makes it 0.5×–2.5× (bigger is faster). Each shape has its own way of moving you on the trigger
+(`VehicleRide`): it replaces the first element's basic move, and also the blast wave ride. The spell book marks the
+spell with `&sphere`, `&capsule`, `&tube`, `&disc` or `&cube`. The six buttons sit in two rows of three. In the game the shapes are glowing cages, so you can see them
+from inside, and every shape you ride (these and the blast shape) is coloured with **all the spell's element colours** as a
+gradient, first element to last: bottom to top on solid shapes, along the lines of the cages (a tube runs through the
+colours from its mouth to its end).
+
+| Shape | Move | How it moves you |
+|---|---|---|
+| Sphere | Rolling Orb | Hold the trigger: roll inside a ball where you look (or where the stick points). It keeps its momentum, speeds up downhill and bounces off walls; Space / A hops. |
+| Capsule | Sky Pod | Hold the trigger: lift off and fly where you look. Stick forward / back = faster / hover, sideways = strafe, Space / Ctrl (A / B) = climb / sink. Let go and you drop out with your speed. |
+| Tube | Tunnel Dash | Press the trigger: a tube shoots out where you look (up to 60° up or down, stopping short of walls) and pulls you through it at speed. Keep holding to chain the next tube. |
+| Disc | Hover Disc | Hold the trigger: skim on a disc half a metre above the ground, drifting round corners as you look. Stick forward / back = boost / brake, Space / A hops. |
+| Cube | Lift Box | Hold the trigger: a box lifts you straight up. Looking level rises gently, looking up rises fast, looking down sinks; Space / Ctrl (A / B) also rise / sink, and the stick drifts it sideways. It stops 60 m above the ground (times its size). Let go and the box stops and its floor stays solid for about 3 s, so you can step off onto a ledge or roof before it fades. |
+
 | | Meta Quest Touch | Desktop |
 |---|---|---|
 | Point | right controller | mouse (free cursor while the panel is open) |
 | Click a button, pick an element, draw | right trigger | left click (hold to draw) |
 | Turn the stage | left stick | right-drag or arrow keys |
 | Draw plane nearer / farther | right stick up / down | mouse wheel |
-| Tabs | X / Y | Q / E or 1–4 |
+| Tabs | X / Y | Q / E or 1–5 |
 | Undo / Redo / Mirror / Clear | the buttons | Z / Y / M / Delete |
 | Bind | A | Space |
 | Close (from any tab) | B | **X**, Esc, Backspace or Left Ctrl |
@@ -175,6 +215,39 @@ elements float). So a special is stronger than either element on its own.
 
 A combo can still get a move of its own: subclass `ComboSpecial` and register it in `ComboSpecials`
 (`Locomotion/ComboSpecial.cs`); it then replaces the merged move.
+
+### Four-element spells (two combos merged)
+
+Two combos can be **merged** into one four-element spell. In the Spell Creator's ELEMENTS tab, fill the two lower
+slots on the spell card (**SPECIAL 1** and **SPECIAL 2**) with a second combo; all four elements must differ
+(picking one that is already in a slot swaps them). **Unmerge** (under the element wheel) empties the lower slots
+again, and **Random** gives four elements while merging. E.g. Steam (Water + Fire) + Super Jump (Earth + Air) =
+**Primal Elements**.
+
+**One fixed button per element**, the same in every four-element spell, whatever the elements are:
+
+| Slot | Element | Desktop | Meta Quest Touch | Move |
+|---|---|---|---|---|
+| BASIC | 1st (first combo) | left click | right trigger | its basic move |
+| ADVANCED | 2nd (first combo) | **Z** | left trigger | its advanced move |
+| SPECIAL 1 | 3rd (merged combo) | **X** | right grip | its advanced move |
+| SPECIAL 2 | 4th (merged combo) | **C** | left thumbstick click | its advanced move |
+| | special | **V** (or Shift + Tab + Space) | right thumbstick click (or B + A + left stick click) | the 3rd element's advanced move, then the 4th's as the finisher |
+
+Each button plays that element's advanced move for you (it presses the move's own buttons, like the special does;
+the stick still steers) and hands back to the basic move when it is done. The elements' own advanced buttons
+(Tab, Space, Shift ...) are off in a four-element spell, so Space always jumps and Tab always opens the wheel.
+Two-element spells keep their controls as before. In the Spell Creator, the merged slots show their buttons.
+
+- **Stats:** all **four** elements' movement components **added together**: speed, acceleration, air control and
+  friction summed, steadiness capped at 1, gravity multiplied (`SpellCombos.StatsOf(a, b, c, d)`). The spell and its
+  special both use them, so four-element spells are much stronger; the stride multipliers still cap at 2.5× speed.
+- **Names:** each of the 70 sets of four elements has its own name, whichever two combos made it
+  (`SpellCombos.QuadNames`), from **Primal Elements** (Water, Earth, Fire, Air) to **Balance** (Light, Nature,
+  Darkness, Electricity).
+- A drawn **PATH** replaces the 3rd element's move and the 4th finishes; the **LOOK** glows in the 4th element's
+  colour. The four-element spell keeps its own drawings, apart from either combo's.
+- In the spell book and on the wheel its emblem shows the four elements in a square (first combo on top).
 
 ## The meadow world
 

@@ -57,12 +57,18 @@ namespace MagicalLocomotion
         }
 
         public static ComboSpecial Create(CustomSpell spell)
-            => Moves.TryGetValue(Key(spell.A, spell.B), out var make) ? make() : new MergedSpecial();
+            => !spell.IsQuad && Moves.TryGetValue(Key(spell.A, spell.B), out var make) ? make() : new MergedSpecial();
+
+        /// <summary>
+        /// One element's advanced move on its own, with its buttons pressed for you: a four-element spell's
+        /// fixed button (Z / X / C) for element 2, 3 or 4.
+        /// </summary>
+        public static ComboSpecial SingleMove(MagicElement element) => new MergedSpecial(element);
 
         /// <summary>E.g. "Fire Bomb into River Form".</summary>
         public static string NameFor(CustomSpell spell) => spell.Sketch != null && spell.Sketch.HasPath
-            ? "Drawn Path into " + ElementMoves.Advanced(spell.B)
-            : ElementMoves.Advanced(spell.A) + " into " + ElementMoves.Advanced(spell.B);
+            ? "Drawn Path into " + ElementMoves.Advanced(spell.SpecialSecond)
+            : ElementMoves.Advanced(spell.SpecialFirst) + " into " + ElementMoves.Advanced(spell.SpecialSecond);
     }
 
     /// <summary>
@@ -84,10 +90,30 @@ namespace MagicalLocomotion
         float PartAge => Time.time - partStart;
         int partFrame;     // frames since the part started
 
+        // Set: just this element's advanced move, with the spell's normal stats and colours (no path, no merge).
+        readonly MagicElement? single;
+
+        public MergedSpecial() { }
+        public MergedSpecial(MagicElement move) { single = move; }
+
+        bool IsSingle => single.HasValue;
+        int LastPart => IsSingle ? 0 : 1;
+        MagicElement PartElement(int i) => IsSingle ? single.Value : i == 0 ? Spell.SpecialFirst : Spell.SpecialSecond;
+        ElementInfo PartInfo(MagicElement e) => IsSingle ? Spell.BuildInfo(e) : Spell.SpecialInfo(e);
+        SpellModifiers PartMods(MagicElement e) => IsSingle ? Spell.ModifiersFor(e) : Spell.SpecialModifiersFor(e);
+
         protected override void OnBegin()
         {
-            var colour = ElementDatabase.Get(Spell.B);
-            Fx.Burst(L.Rig.BodyCenter, ElementDatabase.Get(Spell.A), 40, 2f, ring: true);
+            if (IsSingle)
+            {
+                Fx.Burst(L.Rig.BodyCenter, ElementDatabase.Get(single.Value), 30, 1.5f);
+                L.Staff.Pulse(0.6f);
+                Haptic(0.5f, 0.08f);
+                StartPart(0);
+                return;
+            }
+            var colour = ElementDatabase.Get(Spell.SpecialSecond);
+            Fx.Burst(L.Rig.BodyCenter, ElementDatabase.Get(Spell.SpecialFirst), 40, 2f, ring: true);
             Fx.Burst(L.Rig.BodyCenter, colour, 60, 2.5f, ring: true);
             Fx.Flash(colour.GlowColor, 0.3f);
             L.Staff.Pulse();
@@ -100,21 +126,21 @@ namespace MagicalLocomotion
             part = index;
             partStart = Time.time;
             partFrame = 0;
-            element = index == 0 ? Spell.A : Spell.B;
+            element = PartElement(index);
 
             // A drawn path replaces the first part: you fly the line you drew.
-            if (index == 0 && StartPath()) return;
+            if (index == 0 && !IsSingle && StartPath()) return;
 
             mode = L.ModeOf(element);
-            mode.UseInfo(Spell.SpecialInfo(element));
+            mode.UseInfo(PartInfo(element));
             mode.AllowAdvanced = true;
             if (mode is ShadowPhase shadow) shadow.ForceMoon = true;
-            L.SetSpecialMods(Spell.SpecialModifiersFor(element));
+            L.SetSpecialMods(PartMods(element));
             mode.Enter();
             running = true;
             if (index == 1)
             {
-                Fx.Burst(L.Rig.BodyCenter, Spell.SpecialInfo(element), 50, 2.5f, ring: true);
+                Fx.Burst(L.Rig.BodyCenter, PartInfo(element), 50, 2.5f, ring: true);
                 L.Staff.Pulse(0.6f);
                 Haptic(0.6f, 0.1f);
             }
@@ -155,8 +181,8 @@ namespace MagicalLocomotion
             bool done = (PartAge > 0.45f && !mode.AdvancedBusy) || PartAge > MaxTime(element);
             if (!done) return true;
             StopPart();
-            if (part == 0) { StartPart(1); return true; }
-            Fx.Burst(L.Rig.Feet + Vector3.up * 0.2f, Spell.SpecialInfo(element), 60, 3f, ring: true);
+            if (part < LastPart) { StartPart(part + 1); return true; }
+            if (!IsSingle) Fx.Burst(L.Rig.Feet + Vector3.up * 0.2f, PartInfo(element), 60, 3f, ring: true);
             return false;
         }
 
@@ -206,8 +232,8 @@ namespace MagicalLocomotion
             travelled = 0f;
             stuckTime = 0f;
             pathSpeed = 12f + 6f * Spell.SpecialStats.Speed;
-            pathInfo = Spell.SpecialInfo(Spell.A); // the first element's shape, the second's colour
-            L.SetSpecialMods(Spell.SpecialModifiersFor(Spell.A));
+            pathInfo = Spell.SpecialInfo(Spell.SpecialFirst); // the first element's shape, the second's colour
+            L.SetSpecialMods(Spell.SpecialModifiersFor(Spell.SpecialFirst));
             Fx.Streak(start + Vector3.up, path[Mathf.Min(path.Count - 1, 3)] + Vector3.up, pathInfo, 20, 0.15f);
             return true;
         }

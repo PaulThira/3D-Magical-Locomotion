@@ -31,10 +31,21 @@ namespace MagicalLocomotion
     /// <summary>
     /// A spell the user made from two elements: the BASIC movement (trigger cast) of the first element A and
     /// the ADVANCED movement (Tab / Space / Shift move) of the second element B.
+    ///
+    /// A FOUR-element spell merges two combos (A + B and C + D, all four different): A still gives the basic
+    /// move and B the advanced one, and the special move (Shift + Tab + Space) chains the advanced moves of
+    /// C and D. Its components are all four elements' components added together.
     /// </summary>
     public sealed class CustomSpell
     {
         public readonly MagicElement A, B;
+        /// <summary>The merged second combo of a four-element spell (both null for a two-element spell).</summary>
+        public readonly MagicElement? C, D;
+        public bool IsQuad => C.HasValue;
+        /// <summary>The special's first move (its shape): A, or C in a four-element spell.</summary>
+        public MagicElement SpecialFirst => IsQuad ? C.Value : A;
+        /// <summary>The special's second move (the finisher, and its colour): B, or D in a four-element spell.</summary>
+        public MagicElement SpecialSecond => IsQuad ? D.Value : B;
         /// <summary>The basic element (= A): the spell starts in its mode.</summary>
         public readonly MagicElement Core;
         public readonly string Name;
@@ -43,18 +54,40 @@ namespace MagicalLocomotion
         public readonly string PowerFrom, ControlFrom;
         public readonly Color Color, GlowColor;
 
-        public CustomSpell(MagicElement core, MagicElement other)
+        /// <summary>A two-element spell, or with <paramref name="c"/> and <paramref name="d"/> a four-element one.</summary>
+        public CustomSpell(MagicElement core, MagicElement other, MagicElement? c = null, MagicElement? d = null)
         {
             Core = core;
             A = core;
             B = other;
-            Name = SpellCombos.NameOf(core, other);
-            Stats = SpellCombos.StatsOf(core, other, out PowerFrom, out ControlFrom);
+            if (c.HasValue && d.HasValue) { C = c; D = d; }
             var a = ElementDatabase.Get(A);
             var b = ElementDatabase.Get(B);
-            Color = Color.Lerp(a.Color, b.Color, 0.5f);
-            GlowColor = Color.Lerp(a.GlowColor, b.GlowColor, 0.5f);
+            if (IsQuad)
+            {
+                Name = SpellCombos.NameOf(A, B, C.Value, D.Value);
+                Stats = SpellCombos.StatsOf(A, B, C.Value, D.Value);
+                PowerFrom = ControlFrom = "all four elements, added";
+                var ic = ElementDatabase.Get(C.Value);
+                var id = ElementDatabase.Get(D.Value);
+                Color = (a.Color + b.Color + ic.Color + id.Color) * 0.25f;
+                GlowColor = (a.GlowColor + b.GlowColor + ic.GlowColor + id.GlowColor) * 0.25f;
+            }
+            else
+            {
+                Name = SpellCombos.NameOf(core, other);
+                Stats = SpellCombos.StatsOf(core, other, out PowerFrom, out ControlFrom);
+                Color = Color.Lerp(a.Color, b.Color, 0.5f);
+                GlowColor = Color.Lerp(a.GlowColor, b.GlowColor, 0.5f);
+            }
         }
+
+        /// <summary>The merged combos' names, e.g. "Steam" and "Super Jump" (the second is null for two elements).</summary>
+        public string FirstComboName => SpellCombos.NameOf(A, B);
+        public string SecondComboName => IsQuad ? SpellCombos.NameOf(C.Value, D.Value) : null;
+
+        /// <summary>Same elements in the same slots.</summary>
+        public bool SameRecipe(CustomSpell o) => o != null && A == o.A && B == o.B && C == o.C && D == o.D;
 
         public ElementInfo CoreInfo => ElementDatabase.Get(Core);
         public MagicElement Other => B;
@@ -64,29 +97,69 @@ namespace MagicalLocomotion
         /// <summary>The second element: the spell's ADVANCED movement (its Tab / Space / Shift move).</summary>
         public ElementInfo AdvancedInfo => ElementDatabase.Get(B);
 
-        /// <summary>"Blaze Blast (Fire)  +  River Form (Water)".</summary>
-        public string MovesText => ElementMoves.Basic(A) + " (" + BasicInfo.DisplayName + ")  +  " + ElementMoves.Advanced(B) + " (" + AdvancedInfo.DisplayName + ")";
+        /// <summary>A BLAST shape was built for this spell: the trigger rides it instead of the first element's basic move.</summary>
+        public bool HasBlast => Sketch != null && Sketch.HasBlast;
+        /// <summary>A vehicle or a blast shape replaces the first element's basic move on the trigger.</summary>
+        public bool ReplacesTrigger => Sketch != null && Sketch.ReplacesTrigger;
+        /// <summary>The trigger move's name: the first element's basic move, a vehicle, or Blast Ride.</summary>
+        public string BasicName => ReplacesTrigger ? Sketch.TriggerName : ElementMoves.Basic(A);
+        public string BasicHow => ReplacesTrigger ? Sketch.TriggerHow : ElementMoves.BasicHow(A);
 
-        /// <summary>How to use both moves, one line each.</summary>
-        public string HowText => "BASIC  " + ElementMoves.Basic(A) + ": " + ElementMoves.BasicHow(A)
+        /// <summary>"Blaze Blast (Fire)  +  River Form (Water)".</summary>
+        public string MovesText => BasicName + " (" + BasicInfo.DisplayName + ")  +  " + ElementMoves.Advanced(B) + " (" + AdvancedInfo.DisplayName + ")"
+            + (IsQuad ? "  |  special: " + ComboSpecials.NameFor(this) : "");
+
+        /// <summary>
+        /// A four-element spell's fixed buttons, one per element (desktop, then Quest): the trigger for
+        /// element 1's basic move, then the advanced moves of elements 2, 3 and 4, and the special.
+        /// </summary>
+        public static readonly string[] QuadKeys = { "Click (trigger)", "Z (left trigger)", "X (right grip)", "C (left stick click)" };
+        public const string QuadSpecialKey = "V (right stick click)";
+        public static readonly string[] QuadKeysDesktop = { "Click", "Z", "X", "C" };
+        public static readonly string[] QuadKeysXR = { "Trigger", "L trigger", "R grip", "L stick" };
+
+        /// <summary>The element in slot i (0 to 3; 2 and 3 only in a four-element spell).</summary>
+        public MagicElement ElementAt(int i) => i == 0 ? A : i == 1 ? B : i == 2 ? C.Value : D.Value;
+
+        /// <summary>How to use the moves, one line each.</summary>
+        public string HowText => IsQuad ? QuadHowText
+            : "BASIC  " + BasicName + ": " + BasicHow
             + "\nADVANCED  " + ElementMoves.Advanced(B) + ": " + ElementMoves.AdvancedHow(B)
             + "\n" + SpecialText;
 
-        /// <summary>The combo's special move and its chord.</summary>
-        public string SpecialText => "SPECIAL  " + ComboSpecials.NameFor(this) + ": Shift + Tab + Space (B + A + click the left stick)"
-            + (Sketch != null && Sketch.HasPath ? " - flies your drawn path, then " + ElementMoves.Advanced(B) : " - both advanced moves in a row")
-            + ", in " + ElementDatabase.Get(B).DisplayName + "'s colour, both elements' stats added";
+        /// <summary>A four-element spell: one fixed button per element, the same in every spell.</summary>
+        string QuadHowText
+        {
+            get
+            {
+                var sb = new StringBuilder();
+                sb.Append(QuadKeys[0]).Append(": ").Append(BasicName).Append(" - ").Append(BasicHow).Append('\n');
+                for (int i = 1; i < 4; i++)
+                    sb.Append(QuadKeys[i]).Append(": ").Append(ElementMoves.Advanced(ElementAt(i)))
+                      .Append(" (").Append(ElementDatabase.Get(ElementAt(i)).DisplayName).Append(")").Append(i < 3 ? "   " : "\n");
+                return sb.Append(SpecialText).ToString();
+            }
+        }
+
+        /// <summary>The combo's special move and its chord (a four-element spell also has its own key).</summary>
+        public string SpecialText => "SPECIAL  " + ComboSpecials.NameFor(this) + ": "
+            + (IsQuad ? QuadSpecialKey + " or " : "") + "Shift + Tab + Space (B + A + click the left stick)"
+            + (Sketch != null && Sketch.HasPath ? " - flies your drawn path, then " + ElementMoves.Advanced(SpecialSecond)
+                : IsQuad ? " - " + ElementDatabase.Get(C.Value).DisplayName + " and " + ElementDatabase.Get(D.Value).DisplayName + "'s advanced moves in a row"
+                : " - both advanced moves in a row")
+            + ", in " + ElementDatabase.Get(SpecialSecond).DisplayName + "'s colour, " + (IsQuad ? "all four" : "both") + " elements' stats added";
 
         // ------------------------------------------------------------------ the special move
 
         /// <summary>
         /// The special's components: both elements' components added together (gravity multiplies, so two
-        /// light elements float, steadiness tops out at 1).
+        /// light elements float, steadiness tops out at 1). A four-element spell already adds all four.
         /// </summary>
         public SpellStats SpecialStats
         {
             get
             {
+                if (IsQuad) return Stats;
                 var a = ElementDatabase.Get(A);
                 var b = ElementDatabase.Get(B);
                 return new SpellStats(
@@ -106,7 +179,7 @@ namespace MagicalLocomotion
         public ElementInfo SpecialInfo(MagicElement mode)
         {
             var core = ElementDatabase.Get(mode);
-            var colour = ElementDatabase.Get(B);
+            var colour = ElementDatabase.Get(SpecialSecond);
             var st = SpecialStats;
             var info = core.Clone();
             info.DisplayName = Name;
@@ -141,7 +214,10 @@ namespace MagicalLocomotion
         }
 
         /// <summary>What was drawn for this spell in the Spell Creator (its path and look), or null.</summary>
-        public SpellSketch Sketch => SketchStore.Get(A, B);
+        public SpellSketch Sketch => SketchStore.Get(SketchKey);
+
+        /// <summary>Where this recipe's sketch is kept.</summary>
+        public int SketchKey => IsQuad ? SketchStore.QuadKey(A, B, C.Value, D.Value) : SketchStore.PairKey(A, B);
 
         public ElementInfo BuildInfo() => BuildInfo(A);
 
@@ -155,7 +231,7 @@ namespace MagicalLocomotion
             var other = ElementDatabase.Get(mode == A ? B : A);
             var info = core.Clone();
             info.DisplayName = Name;
-            info.MovementName = ElementMoves.Basic(A) + " + " + ElementMoves.Advanced(B);
+            info.MovementName = BasicName + " + " + ElementMoves.Advanced(B) + (IsQuad ? " + " + ComboSpecials.NameFor(this) : "");
             info.Description = Recipe;
             info.CastHint = HowText.Replace("\n", "   |   ");
             info.Color = Color;
@@ -188,18 +264,23 @@ namespace MagicalLocomotion
             };
         }
 
-        public string Recipe => ElementDatabase.Get(A).DisplayName + " + " + ElementDatabase.Get(B).DisplayName;
+        /// <summary>"Water + Fire", or "Steam (Water + Fire)  +  Super Jump (Earth + Air)".</summary>
+        public string Recipe => !IsQuad ? PairRecipe(A, B)
+            : FirstComboName + " (" + PairRecipe(A, B) + ")  +  " + SecondComboName + " (" + PairRecipe(C.Value, D.Value) + ")";
+
+        static string PairRecipe(MagicElement a, MagicElement b) => ElementDatabase.Get(a).DisplayName + " + " + ElementDatabase.Get(b).DisplayName;
 
         public string StatsText()
         {
             var sb = new StringBuilder();
+            float k = IsQuad ? 3f : 1f; // four elements added go well past one element's scale
             sb.Append("POWER  (from ").Append(PowerFrom).Append(")\n");
-            Bar(sb, "Speed", Stats.Speed, 1f);
-            Bar(sb, "Acceleration", Stats.Acceleration, 2f);
-            Bar(sb, "Air control", Stats.AirControl, 2f);
+            Bar(sb, "Speed", Stats.Speed, 1f * k);
+            Bar(sb, "Acceleration", Stats.Acceleration, 2f * k);
+            Bar(sb, "Air control", Stats.AirControl, 2f * k);
             sb.Append("CONTROL  (from ").Append(ControlFrom).Append(")\n");
             Bar(sb, "Steadiness", Stats.Steadiness, 1f);
-            Bar(sb, "Friction", Stats.Friction, 2f);
+            Bar(sb, "Friction", Stats.Friction, 2f * k);
             Bar(sb, "Gravity", Stats.Gravity, 2f);
             return sb.ToString();
         }
@@ -348,6 +429,121 @@ namespace MagicalLocomotion
             return Names.TryGetValue(Key(a, b), out var n) ? n : ElementDatabase.Get(a).DisplayName + " " + ElementDatabase.Get(b).DisplayName;
         }
 
+        // ------------------------------------------------------------------ four elements
+
+        const MagicElement W = MagicElement.Water, E = MagicElement.Earth, F = MagicElement.Fire, A = MagicElement.Air,
+            L = MagicElement.Light, N = MagicElement.Nature, D = MagicElement.Darkness, X = MagicElement.Electricity;
+
+        /// <summary>One name per set of four elements (all 70), the same whichever two combos were merged.</summary>
+        static readonly Dictionary<int, string> QuadNames = new Dictionary<int, string>
+        {
+            { Mask(W, E, F, A), "Primal Elements" },
+            { Mask(W, E, F, L), "Hot Springs" },
+            { Mask(W, E, F, N), "Volcanic Island" },
+            { Mask(W, E, F, D), "Obsidian" },
+            { Mask(W, E, F, X), "Forge" },
+            { Mask(W, E, A, L), "Rainbow" },
+            { Mask(W, E, A, N), "Gaia" },
+            { Mask(W, E, A, D), "Swamp Mist" },
+            { Mask(W, E, A, X), "Hurricane" },
+            { Mask(W, E, L, N), "Garden" },
+            { Mask(W, E, L, D), "Eclipse Tide" },
+            { Mask(W, E, L, X), "Crystal" },
+            { Mask(W, E, N, D), "Bog" },
+            { Mask(W, E, N, X), "Primordial Soup" },
+            { Mask(W, E, D, X), "Abyss" },
+
+            { Mask(W, F, A, L), "Sun Shower" },
+            { Mask(W, F, A, N), "Monsoon" },
+            { Mask(W, F, A, D), "Smog" },
+            { Mask(W, F, A, X), "Tempest" },
+            { Mask(W, F, L, N), "Tropics" },
+            { Mask(W, F, L, D), "Sunset" },
+            { Mask(W, F, L, X), "Plasma" },
+            { Mask(W, F, N, D), "Witch's Brew" },
+            { Mask(W, F, N, X), "Jungle Storm" },
+            { Mask(W, F, D, X), "Hellstorm" },
+
+            { Mask(W, A, L, N), "Springtime" },
+            { Mask(W, A, L, D), "Moon Tide" },
+            { Mask(W, A, L, X), "Northern Lights" },
+            { Mask(W, A, N, D), "Haunted Marsh" },
+            { Mask(W, A, N, X), "Rainforest" },
+            { Mask(W, A, D, X), "Dark Tempest" },
+            { Mask(W, L, N, D), "Lotus" },
+            { Mask(W, L, N, X), "Bioluminescence" },
+            { Mask(W, L, D, X), "Lunar Storm" },
+            { Mask(W, N, D, X), "Toxic Swamp" },
+
+            { Mask(E, F, A, L), "Sky Forge" },
+            { Mask(E, F, A, N), "Wildfire" },
+            { Mask(E, F, A, D), "Ash Cloud" },
+            { Mask(E, F, A, X), "Volcanic Lightning" },
+            { Mask(E, F, L, N), "Harvest" },
+            { Mask(E, F, L, D), "Planet Core" },
+            { Mask(E, F, L, X), "Machine Age" },
+            { Mask(E, F, N, D), "Charred Forest" },
+            { Mask(E, F, N, X), "Wild Machine" },
+            { Mask(E, F, D, X), "Underworld" },
+
+            { Mask(E, A, L, N), "Mountain Meadow" },
+            { Mask(E, A, L, D), "Starry Peak" },
+            { Mask(E, A, L, X), "Sky Tower" },
+            { Mask(E, A, N, D), "Wolf Woods" },
+            { Mask(E, A, N, X), "Thunder Valley" },
+            { Mask(E, A, D, X), "Dust Storm" },
+            { Mask(E, L, N, D), "Ancient Ruins" },
+            { Mask(E, L, N, X), "Solar Garden" },
+            { Mask(E, L, D, X), "Geode" },
+            { Mask(E, N, D, X), "Cursed Roots" },
+
+            { Mask(F, A, L, N), "Phoenix" },
+            { Mask(F, A, L, D), "Comet" },
+            { Mask(F, A, L, X), "Supernova" },
+            { Mask(F, A, N, D), "Dragon" },
+            { Mask(F, A, N, X), "Fireflies" },
+            { Mask(F, A, D, X), "Inferno Storm" },
+            { Mask(F, L, N, D), "Solstice" },
+            { Mask(F, L, N, X), "Life Spark" },
+            { Mask(F, L, D, X), "Black Hole" },
+            { Mask(F, N, D, X), "Hellvine" },
+
+            { Mask(A, L, N, D), "Spirit Forest" },
+            { Mask(A, L, N, X), "Heavenly Garden" },
+            { Mask(A, L, D, X), "Galaxy" },
+            { Mask(A, N, D, X), "Nightmare" },
+            { Mask(L, N, D, X), "Balance" },
+        };
+
+        static int Mask(MagicElement a, MagicElement b, MagicElement c, MagicElement d)
+            => (1 << (int)a) | (1 << (int)b) | (1 << (int)c) | (1 << (int)d);
+
+        /// <summary>How many four-element sets have a name (70).</summary>
+        public static int QuadNameCount => QuadNames.Count;
+
+        public static string NameOf(MagicElement a, MagicElement b, MagicElement c, MagicElement d)
+            => QuadNames.TryGetValue(Mask(a, b, c, d), out var n) ? n : NameOf(a, b) + " " + NameOf(c, d);
+
+        /// <summary>
+        /// A four-element spell's components: all four elements' components added together. Steadiness tops
+        /// out at 1 and gravity multiplies (like the special), so Air still makes you light.
+        /// </summary>
+        public static SpellStats StatsOf(MagicElement a, MagicElement b, MagicElement c, MagicElement d)
+        {
+            var s = new SpellStats(0f, 0f, 0f, 0f, 0f, 1f);
+            foreach (var e in new[] { a, b, c, d })
+            {
+                var i = ElementDatabase.Get(e);
+                s.Speed += i.Speed;
+                s.Acceleration += i.Acceleration;
+                s.AirControl += i.AirControl;
+                s.Steadiness += i.Steadiness;
+                s.Friction += i.Friction;
+                s.Gravity *= i.GravityScale;
+            }
+            s.Steadiness = Mathf.Min(1f, s.Steadiness);
+            return s;
+        }
         public static SpellStats StatsOf(MagicElement a, MagicElement b, out string powerFrom, out string controlFrom)
         {
             var ia = ElementDatabase.Get(a);
@@ -396,7 +592,7 @@ namespace MagicalLocomotion
             if (spell == null) return -1;
             Load();
             for (int i = 0; i < spells.Count; i++)
-                if (spells[i] == spell || (spells[i].Core == spell.Core && spells[i].B == spell.B)) return i;
+                if (spells[i] == spell || spells[i].SameRecipe(spell)) return i;
             return -1;
         }
 
@@ -428,17 +624,31 @@ namespace MagicalLocomotion
             string data = PlayerPrefs.GetString(PrefsKey, "");
             foreach (string entry in data.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
             {
+                // "a,b" for two elements, "a,b,c,d" for four.
                 string[] p = entry.Split(',');
-                if (p.Length == 2 && int.TryParse(p[0], out int a) && int.TryParse(p[1], out int b)
-                    && a >= 0 && a < ElementDatabase.Count && b >= 0 && b < ElementDatabase.Count && a != b)
-                    spells.Add(new CustomSpell((MagicElement)a, (MagicElement)b));
+                if (p.Length != 2 && p.Length != 4) continue;
+                var e = new int[p.Length];
+                bool ok = true;
+                for (int i = 0; i < p.Length && ok; i++)
+                    ok = int.TryParse(p[i], out e[i]) && e[i] >= 0 && e[i] < ElementDatabase.Count;
+                for (int i = 0; i < p.Length && ok; i++)
+                    for (int j = i + 1; j < p.Length; j++) ok &= e[i] != e[j];
+                if (!ok) continue;
+                spells.Add(p.Length == 2
+                    ? new CustomSpell((MagicElement)e[0], (MagicElement)e[1])
+                    : new CustomSpell((MagicElement)e[0], (MagicElement)e[1], (MagicElement)e[2], (MagicElement)e[3]));
             }
         }
 
         static void Save()
         {
             var sb = new StringBuilder();
-            foreach (var s in spells) sb.Append((int)s.Core).Append(',').Append((int)s.B).Append(';');
+            foreach (var s in spells)
+            {
+                sb.Append((int)s.A).Append(',').Append((int)s.B);
+                if (s.IsQuad) sb.Append(',').Append((int)s.C.Value).Append(',').Append((int)s.D.Value);
+                sb.Append(';');
+            }
             PlayerPrefs.SetString(PrefsKey, sb.ToString());
             PlayerPrefs.Save();
         }

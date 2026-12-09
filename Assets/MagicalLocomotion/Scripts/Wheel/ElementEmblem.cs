@@ -63,16 +63,25 @@ namespace MagicalLocomotion
                 return root;
             }
 
-            Half(root.transform, ElementDatabase.Get(spell.A), -radius * 0.44f, radius, front, alpha);
-            Half(root.transform, ElementDatabase.Get(spell.B), radius * 0.44f, radius, front, alpha);
+            if (spell.IsQuad)
+            {
+                // Four elements: the first combo on top, the merged one below.
+                float o = radius * 0.34f, q = radius * 0.32f;
+                Half(root.transform, ElementDatabase.Get(spell.A), -o, o, q, radius, front, alpha);
+                Half(root.transform, ElementDatabase.Get(spell.B), o, o, q, radius, front, alpha);
+                Half(root.transform, ElementDatabase.Get(spell.C.Value), -o, -o, q, radius, front, alpha);
+                Half(root.transform, ElementDatabase.Get(spell.D.Value), o, -o, q, radius, front, alpha);
+                return root;
+            }
+            Half(root.transform, ElementDatabase.Get(spell.A), -radius * 0.44f, 0f, radius * 0.46f, radius, front, alpha);
+            Half(root.transform, ElementDatabase.Get(spell.B), radius * 0.44f, 0f, radius * 0.46f, radius, front, alpha);
             return root;
         }
 
-        static void Half(Transform root, ElementInfo info, float x, float radius, float front, Material alpha)
+        static void Half(Transform root, ElementInfo info, float x, float y, float r, float radius, float front, Material alpha)
         {
-            float r = radius * 0.46f;
             var bg = MagicBuild.Disc(info.DisplayName + " Half", root, r, info.Color, info.Color, alpha, 32, front - radius * 0.025f);
-            bg.transform.localPosition = new Vector3(x, 0f, front - radius * 0.025f);
+            bg.transform.localPosition = new Vector3(x, y, front - radius * 0.025f);
             float s = r * 0.62f;
             float z = front - radius * 0.045f;
             var strokes = ElementGlyphs.Get(info.Element);
@@ -80,7 +89,7 @@ namespace MagicalLocomotion
             {
                 var lr = MagicBuild.Line("Glyph " + k, root, alpha, s * ElementGlyphs.StrokeWidth(info.Element), info.GlyphColor);
                 var pts = new Vector3[strokes[k].Length];
-                for (int p = 0; p < pts.Length; p++) pts[p] = new Vector3(x + strokes[k][p].x * s, strokes[k][p].y * s, z);
+                for (int p = 0; p < pts.Length; p++) pts[p] = new Vector3(x + strokes[k][p].x * s, y + strokes[k][p].y * s, z);
                 MagicBuild.SetPoints(lr, pts);
             }
         }

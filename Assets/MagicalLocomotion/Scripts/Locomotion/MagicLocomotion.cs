@@ -87,6 +87,10 @@ namespace MagicalLocomotion
             modes[(int)MagicElement.Darkness] = new ShadowPhase();
             modes[(int)MagicElement.Air] = new ZephyrFlight();
             foreach (var m in modes) m.Setup(this);
+            blastRide = new BlastRide();
+            blastRide.Setup(this);
+            vehicleRide = new VehicleRide();
+            vehicleRide.Setup(this);
 
             Current = start;
             active = modes[(int)start];
@@ -153,6 +157,14 @@ namespace MagicalLocomotion
             }
             if (special != null) return; // the special move has the controls until it ends
 
+            // A four-element spell's fixed buttons: Z / X / C for elements 2 / 3 / 4, V for the special
+            // (Quest: left trigger / right grip / left stick click, right stick click).
+            if (ActiveSpell != null && ActiveSpell.IsQuad && !Wheel.IsOpen)
+            {
+                if (Input.SpecialKeyPressed) { StartSpecial(); return; }
+                if (Input.SlotPressed >= 1) { StartSlotMove(Input.SlotPressed); return; }
+            }
+
             if (Input.WheelOpened) Wheel.Open((int)Current, SpellBook.IndexOf(ActiveSpell));
 
             // Trigger (click) on the wheel's centre figure: open the Spell Creator, wherever you are.
@@ -209,7 +221,7 @@ namespace MagicalLocomotion
         bool ShiftSpaceIsAMove()
         {
             bool Has<T>() where T : ElementLocomotion
-                => (active is T && active.AllowAdvanced) || advancedMode is T;
+                => (active is T && active.AllowAdvanced) || (advancedMode is T && advancedMode.AllowAdvanced);
             if (Has<StoneLeap>() && !Grounded) return true;
             if (Has<ShadowPhase>() && SunCycle.MoonUp) return true;
             return false;
@@ -267,18 +279,32 @@ namespace MagicalLocomotion
             {
                 // A spell runs two modes: the first element's for its basic movement (the trigger cast,
                 // its own advanced moves switched off) and the second element's for its advanced moves.
-                basicMode = modes[(int)spell.A];
+                // A spell with a VEHICLE (ball, pod, tunnel, board) or else a BLAST shape rides it on the trigger
+                // instead of the first element's basic move.
+                var sketch = spell.Sketch;
+                if (sketch != null && sketch.HasVehicle)
+                {
+                    vehicleRide.Configure(spell, sketch);
+                    basicMode = vehicleRide;
+                }
+                else if (sketch != null && sketch.HasBlast)
+                {
+                    blastRide.Configure(spell, sketch);
+                    basicMode = blastRide;
+                }
+                else basicMode = modes[(int)spell.A];
                 advancedMode = modes[(int)spell.B];
                 spellInfo = spell.BuildInfo(spell.A);
                 basicMode.UseInfo(spellInfo);
                 advancedMode.UseInfo(spell.BuildInfo(spell.B));
                 basicMode.AllowAdvanced = false;
-                advancedMode.AllowAdvanced = true;
+                // A four-element spell plays every advanced move from its fixed buttons instead.
+                advancedMode.AllowAdvanced = !spell.IsQuad;
                 Mods = spell.ModifiersFor(spell.A);
             }
-            active = modes[(int)element];
+            active = basicMode ?? modes[(int)element];
             active.Enter();
-            if (advancedMode != null) Input.TabIsFireBomb = advancedMode.AdvancedUsesTab;
+            if (advancedMode != null) Input.TabIsFireBomb = TabForAdvanced;
 
             Wheel.SetCurrent((int)element);
             Wheel.SetCurrentSpell(SpellBook.IndexOf(spell));
@@ -313,6 +339,21 @@ namespace MagicalLocomotion
             special.Begin(this, ActiveSpell);
         }
 
+        /// <summary>A four-element spell's fixed button: element 2, 3 or 4's advanced move (slot 1, 2, 3).</summary>
+        void StartSlotMove(int slot)
+        {
+            if (special != null || DenySwitch()) return;
+            var s = ActiveSpell;
+            MagicElement e = slot == 1 ? s.B : slot == 2 ? s.C.Value : s.D.Value;
+            active.Exit();
+            castMasked = true;
+            special = ComboSpecials.SingleMove(e);
+            special.Begin(this, s);
+        }
+
+        /// <summary>Tab belongs to the advanced element's move (so the wheel is Shift + Tab), never in a four-element spell.</summary>
+        bool TabForAdvanced => advancedMode != null && advancedMode.AllowAdvanced && advancedMode.AdvancedUsesTab;
+
         void EndSpecial()
         {
             if (special == null) return;
@@ -323,13 +364,20 @@ namespace MagicalLocomotion
             basicMode.UseInfo(ActiveSpell.BuildInfo(ActiveSpell.A));
             basicMode.AllowAdvanced = false;
             advancedMode.UseInfo(ActiveSpell.BuildInfo(ActiveSpell.B));
-            advancedMode.AllowAdvanced = true;
+            advancedMode.AllowAdvanced = !ActiveSpell.IsQuad;
+            if (ActiveSpell.IsQuad)
+                foreach (var e in new[] { ActiveSpell.C.Value, ActiveSpell.D.Value })
+                {
+                    // Elements 3 and 4 only ran during the special or their button: back to their own setup.
+                    modes[(int)e].UseInfo(null);
+                    modes[(int)e].AllowAdvanced = true;
+                }
             advancedOwns = false;
             castMasked = false;
             active = basicMode;
             Mods = ActiveSpell.ModifiersFor(active.Element);
             active.Enter();
-            Input.TabIsFireBomb = advancedMode.AdvancedUsesTab;
+            Input.TabIsFireBomb = TabForAdvanced;
         }
 
         /// <summary>The mode that plays an element (a special runs the modes of both its elements).</summary>
@@ -341,6 +389,8 @@ namespace MagicalLocomotion
         // ------------------------------------------------------------------ spells: basic + advanced
 
         ElementLocomotion basicMode, advancedMode;
+        BlastRide blastRide;
+        VehicleRide vehicleRide;
         bool advancedOwns;
         bool castMasked;
         float ownTime;
@@ -355,10 +405,17 @@ namespace MagicalLocomotion
         void UpdateSpellOwner(float dt)
         {
             if (advancedMode == null) return;
+            if (ActiveSpell.IsQuad)
+            {
+                // No hand-over by the element's own button: Z / X / C play the advanced moves. Tab is the
+                // wheel (a basic mode's Enter may have claimed it for its own Tab move).
+                Input.TabIsFireBomb = false;
+                return;
+            }
             ownTime += dt;
             if (!advancedOwns)
             {
-                Input.TabIsFireBomb = advancedMode.AdvancedUsesTab; // Tab belongs to the advanced element
+                Input.TabIsFireBomb = TabForAdvanced; // Tab belongs to the advanced element
                 if (advancedMode.AdvancedStart && basicMode.CanExit) HandOver(true);
             }
             else if (ownTime > 0.3f && !advancedMode.AdvancedBusy && advancedMode.CanExit)
@@ -375,7 +432,7 @@ namespace MagicalLocomotion
             active = toAdvanced ? advancedMode : basicMode;
             Mods = ActiveSpell.ModifiersFor(active.Element);
             active.Enter();
-            Input.TabIsFireBomb = advancedMode.AdvancedUsesTab;
+            Input.TabIsFireBomb = TabForAdvanced;
             ownTime = 0f;
             if (toAdvanced)
             {
