@@ -39,7 +39,7 @@ namespace MagicalLocomotion
             var sketch = spell?.Sketch;
             if (sketch == null || !sketch.HasLook) return;
 
-            colour = ElementDatabase.Get(spell.B).GlowColor;
+            colour = ElementDatabase.Get(spell.SpecialSecond).GlowColor;
             foreach (var s in sketch.Strokes)
             {
                 if (s.Path || s.Points.Count < 2) continue;

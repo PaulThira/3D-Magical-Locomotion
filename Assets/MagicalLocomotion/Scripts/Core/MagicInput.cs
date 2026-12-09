@@ -132,6 +132,16 @@ namespace MagicalLocomotion
         public bool SpecialTabHeld { get; private set; }
         bool specialPrev;
 
+        /// <summary>
+        /// Four-element spells have one fixed button per element. On the frame it is pressed: 1, 2 or 3 for the
+        /// advanced move of element 2, 3 or 4 (desktop Z / X / C; Quest left trigger / right grip / left
+        /// thumbstick click), else -1.
+        /// </summary>
+        public int SlotPressed { get; private set; } = -1;
+        /// <summary>Four-element spells: the fixed special button (desktop V, Quest right thumbstick click).</summary>
+        public bool SpecialKeyPressed { get; private set; }
+        bool leftTriggerLatched, rightGripLatched;
+
         /// <summary>The right thumbstick as it is, also in a panel (Quest only; zero on desktop).</summary>
         public Vector2 RawRightStick => XRActive && xrTurn != null ? xrTurn.ReadValue<Vector2>() : Vector2.zero;
 
@@ -168,7 +178,7 @@ namespace MagicalLocomotion
         [Tooltip("A wheel press shorter than this (seconds) with no element chosen toggles the wheel open instead of closing it on release.")]
         public float wheelTapTime = 0.3f;
 
-        InputAction xrMove, xrTurn, xrGrip, xrTrigger, xrPrev, xrNext, xrJump, xrDescend, xrStickL, xrStickR;
+        InputAction xrMove, xrTurn, xrGrip, xrTrigger, xrPrev, xrNext, xrJump, xrDescend, xrStickL, xrStickR, xrTriggerL, xrGripR;
         bool bombChordPrev;
         bool turnLatched;
         bool gripLatched;
@@ -194,24 +204,29 @@ namespace MagicalLocomotion
             xrDescend = new InputAction("Descend", InputActionType.Button, "<XRController>{RightHand}/{SecondaryButton}");
             xrStickL = new InputAction("BombL", InputActionType.Button, "<XRController>{LeftHand}/{Primary2DAxisClick}");
             xrStickR = new InputAction("BombR", InputActionType.Button, "<XRController>{RightHand}/{Primary2DAxisClick}");
+            xrTriggerL = new InputAction("Slot2", InputActionType.Value, "<XRController>{LeftHand}/{Trigger}", expectedControlType: "Axis");
+            xrGripR = new InputAction("Slot3", InputActionType.Value, "<XRController>{RightHand}/{Grip}", expectedControlType: "Axis");
         }
 
         void OnEnable()
         {
             xrMove.Enable(); xrTurn.Enable(); xrGrip.Enable(); xrTrigger.Enable();
             xrPrev.Enable(); xrNext.Enable(); xrJump.Enable(); xrDescend.Enable(); xrStickL.Enable(); xrStickR.Enable();
+            xrTriggerL.Enable(); xrGripR.Enable();
         }
 
         void OnDisable()
         {
             xrMove.Disable(); xrTurn.Disable(); xrGrip.Disable(); xrTrigger.Disable();
             xrPrev.Disable(); xrNext.Disable(); xrJump.Disable(); xrDescend.Disable(); xrStickL.Disable(); xrStickR.Disable();
+            xrTriggerL.Disable(); xrGripR.Disable();
         }
 
         void OnDestroy()
         {
             xrMove.Dispose(); xrTurn.Dispose(); xrGrip.Dispose(); xrTrigger.Dispose();
             xrPrev.Dispose(); xrNext.Dispose(); xrJump.Dispose(); xrDescend.Dispose(); xrStickL.Dispose(); xrStickR.Dispose();
+            xrTriggerL.Dispose(); xrGripR.Dispose();
         }
 
         void Update()
@@ -227,6 +242,8 @@ namespace MagicalLocomotion
             JumpHeld = false;
             DescendHeld = false;
             bombChord = false;
+            SlotPressed = -1;
+            SpecialKeyPressed = false;
 
             if (XRActive) ReadXR();
             else ReadDesktop();
@@ -248,6 +265,8 @@ namespace MagicalLocomotion
                 wheelPressConsumed = true;
                 bombChord = false;
                 DirectSelect = -1;
+                SlotPressed = -1;
+                SpecialKeyPressed = false;
             }
             uiWasOn = UiMode;
 
@@ -265,6 +284,8 @@ namespace MagicalLocomotion
                 JumpPressed = false;
                 JumpHeld = false;
                 bombChord = false;
+                SlotPressed = -1;            // the left stick click finishing the chord is not element 4's button
+                SpecialKeyPressed = false;
             }
 
             WheelOpened = WheelHeld && !wasWheel;
@@ -316,6 +337,18 @@ namespace MagicalLocomotion
             JumpHeld = !BoostKeysMode && xrJump.IsPressed();
             DescendHeld = xrDescend.IsPressed();
             bombChord = xrStickL.IsPressed() && xrStickR.IsPressed();
+
+            // Four-element spells' fixed buttons (hysteresis on the analogue ones).
+            float lt = xrTriggerL.ReadValue<float>(), rg = xrGripR.ReadValue<float>();
+            bool ltWas = leftTriggerLatched, rgWas = rightGripLatched;
+            if (!leftTriggerLatched && lt > 0.6f) leftTriggerLatched = true;
+            else if (leftTriggerLatched && lt < 0.35f) leftTriggerLatched = false;
+            if (!rightGripLatched && rg > 0.6f) rightGripLatched = true;
+            else if (rightGripLatched && rg < 0.35f) rightGripLatched = false;
+            if (leftTriggerLatched && !ltWas) SlotPressed = 1;
+            else if (rightGripLatched && !rgWas) SlotPressed = 2;
+            else if (xrStickL.WasPressedThisFrame()) SlotPressed = 3;
+            SpecialKeyPressed = xrStickR.WasPressedThisFrame();
         }
 
         void ReadDesktop()
@@ -383,6 +416,12 @@ namespace MagicalLocomotion
 
             if (kb.qKey.wasPressedThisFrame) Cycle = -1;
             if (kb.eKey.wasPressedThisFrame) Cycle = +1;
+
+            // Four-element spells' fixed buttons.
+            if (kb.zKey.wasPressedThisFrame) SlotPressed = 1;
+            else if (kb.xKey.wasPressedThisFrame) SlotPressed = 2;
+            else if (kb.cKey.wasPressedThisFrame) SlotPressed = 3;
+            SpecialKeyPressed = kb.vKey.wasPressedThisFrame;
 
             Key[] keys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8 };
             for (int i = 0; i < keys.Length; i++)
