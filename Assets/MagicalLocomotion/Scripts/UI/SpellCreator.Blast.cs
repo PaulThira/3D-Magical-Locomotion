@@ -63,6 +63,10 @@ namespace MagicalLocomotion
             : "SHAPE  " + CustomSpell.QuadSpecialKey + ": " + sketch.TriggerName + ", " + (spell.IsQuad ? "all four" : "both")
               + " elements merged - " + sketch.TriggerHow;
 
+        /// <summary>What each element does in that ride (surface, Z, X, letting go), for this device.</summary>
+        string LiveShapeRoles(CustomSpell spell) => !sketch.ReplacesTrigger ? ""
+            : ShapeElements.RolesText(spell, player != null && player.Input.XRActive ? "L trigger" : "Z", player != null && player.Input.XRActive ? "R grip" : "X");
+
         // ================================================================== build
 
         void BuildBlastView()

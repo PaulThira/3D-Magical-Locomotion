@@ -134,7 +134,7 @@ namespace MagicalLocomotion
         }
 
         /// <summary>Speed factor from the vehicle's size and the spell's speed.</summary>
-        float SpeedFactor => Mathf.Sqrt(size) * Mathf.Lerp(0.85f, 1.3f, Mathf.Clamp01(Info.Speed));
+        float SpeedFactor => Mathf.Sqrt(size) * Mathf.Lerp(0.85f, 1.3f, Mathf.Clamp01(Info.Speed)) * RideSpeedScale;
 
         public override void Enter()
         {

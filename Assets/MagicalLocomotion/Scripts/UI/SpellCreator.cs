@@ -1042,7 +1042,7 @@ namespace MagicalLocomotion
                         sb.Append("\n\n").Append(Wrap(CustomSpell.QuadKeys[i] + ": " + ElementMoves.Advanced(spell.ElementAt(i))
                             + " (" + ElementDatabase.Get(spell.ElementAt(i)).DisplayName + ")", 58));
                     if (sketch.ReplacesTrigger) // V rides the shape: the special keeps its chord only
-                        sb.Append("\n\n").Append(Wrap(LiveShapeLine(spell), 58)).Append("\n\n").Append(Wrap(SpecialLine(spell), 58));
+                        sb.Append("\n\n").Append(Wrap(LiveShapeLine(spell), 58) + "\n" + LiveShapeRoles(spell)).Append("\n\n").Append(Wrap(SpecialLine(spell), 58));
                     else
                         sb.Append("\n\n").Append(Wrap(CustomSpell.QuadSpecialKey + ": " + SpecialLine(spell).Replace("SPECIAL (Shift + Tab + Space): ", "SPECIAL - "), 58));
                     howBody.text = sb.ToString();
@@ -1051,7 +1051,7 @@ namespace MagicalLocomotion
                     howBody.text = Wrap("BASIC  " + LiveBasicName(spell.A) + ": " + LiveBasicHow(spell.A), 58)
                         + "\n\n" + Wrap("ADVANCED  " + ElementMoves.Advanced(spell.B) + ": " + ElementMoves.AdvancedHow(spell.B), 58)
                         + "\n\n" + Wrap(SpecialLine(spell), 58)
-                        + (sketch.ReplacesTrigger ? "\n\n" + Wrap(LiveShapeLine(spell), 58) : "");
+                        + (sketch.ReplacesTrigger ? "\n\n" + Wrap(LiveShapeLine(spell), 58) + "\n" + LiveShapeRoles(spell) : "");
             }
             else
             {

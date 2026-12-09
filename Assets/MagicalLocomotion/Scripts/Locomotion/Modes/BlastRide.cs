@@ -145,7 +145,7 @@ namespace MagicalLocomotion
             if (look != Vector3.zero) heading = Vector3.Slerp(heading, look, MagicBuild.ExpLerp(1.5f, dt)).normalized;
             Vector3 rightDir = Vector3.Cross(Vector3.up, heading);
 
-            float speed = RideSpeed * sizeFactor * Mathf.Sqrt(growth) * surge * rs * Mathf.Lerp(0.85f, 1.3f, Mathf.Clamp01(Info.Speed));
+            float speed = RideSpeed * sizeFactor * Mathf.Sqrt(growth) * surge * rs * Mathf.Lerp(0.85f, 1.3f, Mathf.Clamp01(Info.Speed)) * RideSpeedScale;
             lastSpeed = speed;
             lastGrowth = growth;
             float side = L.Wheel.IsOpen ? 0f : L.Input.Move.x;

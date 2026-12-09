@@ -141,6 +141,30 @@ colours from its mouth to its end).
 | Disc | Hover Disc | Hold V: skim on a disc half a metre above the ground, drifting round corners as you look. Stick forward / back = boost / brake, Space / A hops. |
 | Cube | Lift Box | Hold V: a box lifts you straight up. Looking level rises gently, looking up rises fast, looking down sinks; Space / Ctrl (A / B) also rise / sink, and the stick drifts it sideways. It stops 60 m above the ground (times its size). Let go and the box stops and its floor stays solid for about 3 s, so you can step off onto a ledge or roof before it fades. |
 
+**How the elements share a shape ride (V).** Every element of the spell gets one job in the ride, by its slot
+(`ShapeElements`, `ShapeRideSpecial`). The same element does the same thing in the same slot, whatever the shape:
+
+| Slot | Job | When |
+|---|---|---|
+| 1st element | **Surface**: the shape's speed, weight and feel | the whole ride |
+| 2nd element | **Ability** on Z (left trigger) | mid-ride, 1 s cooldown |
+| 3rd element (two-element spell: the 1st) | **Ability** on X (right grip) | mid-ride, 1 s cooldown |
+| 4th element (two-element spell: the 2nd) | **Finisher** | when you let go of V |
+
+| Element | Surface | Ability | Finisher |
+|---|---|---|---|
+| Fire | a little faster, burns a fire trail | fire blast forward | explodes, launching you up |
+| Water | slides, keeping its momentum | water surge, slipperier for a moment | becomes a wave: you glide on, falling slowly |
+| Air | half gravity, longer hops | updraft | flings you high, then you glide down |
+| Earth | heavy (1.5× gravity), lands with a slam | ground slam in the air / stone hop on the ground | a stone pillar rises under you (6 s) |
+| Light | fastest (1.25×), trailing light | light dash | flash forward |
+| Electricity | snaps up to speed | blink 7 m ahead | chain-zap to where you look (45 m) |
+| Nature | climbs walls on vines | vine grapple where you look (30 m) | grows a platform under you (6 s) |
+| Darkness | falls slowly, trailing shadow | shadow dodge 4 m to the side | shadow-jump 12 m forward |
+
+After the finisher you fly on (steering a little) until you land, then Click is your basic move again. The Spell
+Creator's how-to card lists the four jobs for the spell you are making.
+
 | | Meta Quest Touch | Desktop |
 |---|---|---|
 | Point | right controller | mouse (free cursor while the panel is open) |
