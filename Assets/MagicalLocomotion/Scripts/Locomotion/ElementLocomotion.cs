@@ -23,8 +23,31 @@ namespace MagicalLocomotion
 
         public abstract MagicElement Element { get; }
 
+        /// <summary>
+        /// Runs this mode with other stats (a custom spell: its gravity, steadiness and colours), or with
+        /// the element's own stats again when <paramref name="info"/> is null.
+        /// </summary>
+        public void UseInfo(ElementInfo info) => Info = info ?? ElementDatabase.Get(Element);
+
         /// <summary>False while the player must not switch away (e.g. inside a wall in shadow form).</summary>
         public virtual bool CanExit => true;
+
+        // ---- custom spells: basic movement from one element, advanced movement from another ----------
+
+        /// <summary>
+        /// False while this mode is a spell's BASIC movement: its advanced moves (Tab / Space / Shift ones,
+        /// e.g. the fire bomb or Air's flight) stay off, because those buttons belong to the other element.
+        /// </summary>
+        public bool AllowAdvanced = true;
+
+        /// <summary>The advanced move's button was pressed this frame (checked while another mode runs).</summary>
+        public virtual bool AdvancedStart => false;
+
+        /// <summary>True while the advanced move is still going (the mode keeps the controls until it ends).</summary>
+        public virtual bool AdvancedBusy => false;
+
+        /// <summary>The advanced move is on Tab (both thumbsticks on Quest), so the wheel moves to Shift + Tab.</summary>
+        public virtual bool AdvancedUsesTab => false;
 
         protected virtual void OnSetup() { }
         public virtual void Enter() { }

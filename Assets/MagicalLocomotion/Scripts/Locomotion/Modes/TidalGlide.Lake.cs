@@ -30,7 +30,7 @@ namespace MagicalLocomotion
             var input = L.Input;
             if (L.Wheel.IsOpen) return false;
 
-            if (riverForm && L.CastPressed)
+            if (riverForm && L.Input.CastPressed) // raw trigger: also works when the river form is a spell's advanced move
             {
                 float h = Mathf.Clamp(height, MinHeight, MaxHeight);
                 Vector3 dir = riverHeading;
@@ -39,7 +39,7 @@ namespace MagicalLocomotion
                 return true;
             }
 
-            if (riding && input.FireBombPressed)
+            if (AllowAdvanced && riding && input.FireBombPressed)
             {
                 Vector3 dir = heading;
                 float h = lastHeight > 0f ? lastHeight : height, w = lastWidth > 0f ? lastWidth : leftWidth + rightWidth;

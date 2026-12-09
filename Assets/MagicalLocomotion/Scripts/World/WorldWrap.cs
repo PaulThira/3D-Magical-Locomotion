@@ -38,6 +38,8 @@ namespace MagicalLocomotion
             float limit = half + beyondEdge;
             float dx = feet.x - centre.x, dz = feet.z - centre.z;
             if (Mathf.Abs(dx) <= limit && Mathf.Abs(dz) <= limit) return;
+            // Far outside the world (another realm, e.g. the Spell Forge): not a walk off the edge.
+            if (Mathf.Abs(dx) > size * 2f || Mathf.Abs(dz) > size * 2f) return;
 
             // Jump one world width back: just past the edge on one side becomes just inside the other.
             Vector3 target = feet;

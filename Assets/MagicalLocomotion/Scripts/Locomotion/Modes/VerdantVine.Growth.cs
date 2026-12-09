@@ -29,13 +29,16 @@ namespace MagicalLocomotion
         /// <summary>0 (bare ground) .. 1 (lush plants all around): how much plant power you have.</summary>
         public float Control { get; private set; }
 
+        public override bool AdvancedStart => L.Input.JumpPressed && !L.Wheel.IsOpen && L.MoveDirFlat().sqrMagnitude > 0.04f;
+        public override bool AdvancedBusy => growing;
+
         /// <summary>Returns true while growing plants (then you stand still).</summary>
         bool GrowthTick(float dt)
         {
             UpdateControl(dt);
 
             Vector3 dir = L.MoveDirFlat();
-            if (!growing && L.Input.JumpPressed && !L.Wheel.IsOpen && !attached && dir.sqrMagnitude > 0.04f)
+            if (AllowAdvanced && !growing && L.Input.JumpPressed && !L.Wheel.IsOpen && !attached && dir.sqrMagnitude > 0.04f)
             {
                 growing = true;
                 growHeld = 0f;

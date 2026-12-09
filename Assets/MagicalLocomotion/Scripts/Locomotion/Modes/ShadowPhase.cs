@@ -66,6 +66,11 @@ namespace MagicalLocomotion
 
         public override bool CanExit => !travelling && !L.BodyOverlapsWorld();
         public override bool KeepsStateOnWrap => !travelling; // nothing aimed at the world, stay in shadow form
+        public override bool AdvancedStart => L.Input.ModifierHeld && SunCycle.MoonUp && !L.Wheel.IsOpen;
+
+        /// <summary>Set by a combo special: the moon teleport works by day too.</summary>
+        public bool ForceMoon;
+        public override bool AdvancedBusy => travelling || L.Input.ModifierHeld;
 
         protected override void OnSetup()
         {
@@ -380,11 +385,12 @@ namespace MagicalLocomotion
         bool MoonTeleport()
         {
             var input = L.Input;
-            bool aimingNow = input.ModifierHeld && !L.Wheel.IsOpen;
-            moonAiming = aimingNow && SunCycle.MoonUp && FindMoonTarget(out moonTarget);
+            bool aimingNow = AllowAdvanced && input.ModifierHeld && !L.Wheel.IsOpen;
+            bool moon = SunCycle.MoonUp || ForceMoon;
+            moonAiming = aimingNow && moon && FindMoonTarget(out moonTarget);
             if (!aimingNow || !input.JumpPressed) return false;
 
-            if (!SunCycle.MoonUp)
+            if (!moon)
             {
                 Haptic(0.3f, 0.05f);
                 Fx.Flash(new Color(0.2f, 0f, 0.25f), 0.15f);

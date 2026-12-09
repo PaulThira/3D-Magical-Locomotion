@@ -20,8 +20,43 @@ namespace MagicalLocomotion
         public MagicStaff Staff { get; private set; }
 
         public MagicElement Current { get; private set; }
-        public ElementInfo CurrentInfo => ElementDatabase.Get(Current);
+        public ElementInfo CurrentInfo => spellInfo ?? ElementDatabase.Get(Current);
+        /// <summary>Raised when the element or the custom spell changes (Current is the spell's core element).</summary>
         public event Action<MagicElement> ElementChanged;
+
+        /// <summary>The custom spell in use (its core element's movement with the spell's stats), or null.</summary>
+        public CustomSpell ActiveSpell { get; private set; }
+        /// <summary>How the shared stride is changed by the active spell (see Steer).</summary>
+        public SpellModifiers Mods { get; private set; }
+        ElementInfo spellInfo;
+
+        /// <summary>
+        /// True while a panel (the Spell Creator) has the controls: you stand still, no element or spell
+        /// runs and the wheel stays shut. Freezing stops the current cast; unfreezing restarts the mode.
+        /// </summary>
+        public bool Frozen { get; private set; }
+
+        /// <summary>False while the current mode must not be stopped (e.g. inside a wall in shadow form).</summary>
+        public bool CanFreeze => active != null && active.CanExit;
+
+        public void SetFrozen(bool frozen)
+        {
+            if (frozen == Frozen || active == null) return;
+            if (frozen) EndSpecial();
+            Frozen = frozen;
+            Input.UiMode = frozen;
+            if (frozen)
+            {
+                if (Wheel.IsOpen) Wheel.Close();
+                Input.CancelWheel();
+                active.Exit();
+                Velocity = Vector3.zero;
+            }
+            else
+            {
+                active.Enter();
+            }
+        }
 
         /// <summary>World-space velocity shared by all modes, so momentum carries over when switching.</summary>
         [NonSerialized] public Vector3 Velocity;
@@ -68,9 +103,24 @@ namespace MagicalLocomotion
             deniedCooldown -= dt;
 
             if (Controller.enabled) Rig.SyncCollider();
-            HandleElementSelection();
+            if (Frozen)
+            {
+                Velocity = Vector3.zero;
+                Fx.SetMotion(0f, true);
+                return;
+            }
+            HandleElementSelection(dt);
+            if (Frozen) return; // the Spell Creator just opened: the mode has stopped
 
-            active.Tick(dt);
+            if (special != null)
+            {
+                if (!special.Tick(dt)) EndSpecial();
+            }
+            else
+            {
+                UpdateSpellOwner(dt);
+                active.Tick(dt);
+            }
 
             float horizontal = new Vector3(Velocity.x, 0f, Velocity.z).magnitude;
             Fx.SetMotion(horizontal + Mathf.Abs(Velocity.y) * 0.3f, Grounded);
@@ -82,49 +132,256 @@ namespace MagicalLocomotion
         // CharacterController.Move reports every collider it touches here (same GameObject as the controller).
         void OnControllerColliderHit(ControllerColliderHit hit)
         {
-            active?.OnControllerHit(hit);
+            if (special != null) special.OnControllerHit(hit);
+            else active?.OnControllerHit(hit);
         }
 
         // ------------------------------------------------------------------ element selection
 
-        void HandleElementSelection()
+        float creatorPending;
+
+        void HandleElementSelection(float dt)
         {
-            if (Input.WheelOpened) Wheel.Open((int)Current);
+            // Shift + Tab + Space: the spell's special move. It wins over Shift + Tab (the wheel, closed
+            // again if it just opened) and Shift + Space (the Spell Creator, which waits a moment for Tab).
+            if (Input.SpecialPressed)
+            {
+                creatorPending = 0f;
+                if (Wheel.IsOpen) { Wheel.Close(); Input.CancelWheel(); }
+                StartSpecial();
+                return;
+            }
+            if (special != null) return; // the special move has the controls until it ends
+
+            if (Input.WheelOpened) Wheel.Open((int)Current, SpellBook.IndexOf(ActiveSpell));
+
+            // Trigger (click) on the wheel's centre figure: open the Spell Creator, wherever you are.
+            if (Wheel.IsOpen && Wheel.CentreHovered && Input.WheelClickPressed)
+            {
+                Wheel.Close();
+                Input.CancelWheel();
+                if (!SpellCreator.Get().Open(this)) DenySwitch();
+                return;
+            }
+            // Shift + Space (B + A on Quest): open the Spell Creator, unless that chord is a move right now.
+            // It waits a moment first: if Tab joins in, it is the special move instead. Meanwhile the modes
+            // do not see Space, so nothing jumps or takes off.
+            if (creatorPending > 0f)
+            {
+                Input.SuppressJump();
+                if (Input.SpecialTabHeld || !Input.ModifierHeld) creatorPending = 0f;
+                else if ((creatorPending -= dt) <= 0f)
+                {
+                    creatorPending = 0f;
+                    if (!SpellCreator.Get().Open(this)) DenySwitch();
+                    return;
+                }
+            }
+            else if (!Wheel.IsOpen && Input.ModifierHeld && Input.JumpPressed && !Input.SpecialTabHeld && !ShiftSpaceIsAMove())
+            {
+                creatorPending = 0.15f;
+                Input.SuppressJump();
+            }
+
             if (Input.WheelClosed && Wheel.IsOpen)
             {
+                bool spellPage = Wheel.SpellPage;
                 int chosen = Wheel.Close();
-                if (chosen >= 0) SetElement((MagicElement)chosen);
+                if (chosen >= 0)
+                {
+                    if (spellPage) { var spell = SpellBook.Get(chosen); if (spell != null) EquipSpell(spell); }
+                    else SetElement((MagicElement)chosen);
+                }
             }
-            if (Input.Cycle != 0) SetElement((MagicElement)ElementDatabase.Mod((int)Current + Input.Cycle, ElementDatabase.Count));
+            if (Input.Cycle != 0)
+            {
+                // With the wheel open: X / Q shows the elements, Y / E your spell book (the tabs above the wheel).
+                if (Wheel.IsOpen) Wheel.SetPage(Input.Cycle > 0);
+                else SetElement((MagicElement)ElementDatabase.Mod((int)Current + Input.Cycle, ElementDatabase.Count));
+            }
             if (Input.DirectSelect >= 0) SetElement((MagicElement)Input.DirectSelect);
+        }
+
+        /// <summary>
+        /// Shift + Space is also Earth's meteor dive (in the air) and Darkness' moon teleport (at night):
+        /// then it stays that move and does not open the Spell Creator.
+        /// </summary>
+        bool ShiftSpaceIsAMove()
+        {
+            bool Has<T>() where T : ElementLocomotion
+                => (active is T && active.AllowAdvanced) || advancedMode is T;
+            if (Has<StoneLeap>() && !Grounded) return true;
+            if (Has<ShadowPhase>() && SunCycle.MoonUp) return true;
+            return false;
+        }
+
+        bool DenySwitch()
+        {
+            if (active.CanExit) return false;
+            if (deniedCooldown <= 0f)
+            {
+                deniedCooldown = 0.4f;
+                Input.Haptic(false, 0.6f, 0.15f);
+                Fx.Flash(new Color(0.2f, 0f, 0.25f), 0.35f);
+            }
+            Wheel.SetCurrent((int)Current);
+            return true;
         }
 
         public void SetElement(MagicElement element)
         {
-            if (element == Current) return;
-            if (!active.CanExit)
-            {
-                if (deniedCooldown <= 0f)
-                {
-                    deniedCooldown = 0.4f;
-                    Input.Haptic(false, 0.6f, 0.15f);
-                    Fx.Flash(new Color(0.2f, 0f, 0.25f), 0.35f);
-                }
-                Wheel.SetCurrent((int)Current);
-                return;
-            }
+            if (element == Current && ActiveSpell == null) return;
+            if (DenySwitch()) return;
+            Switch(element, null);
+        }
 
+        /// <summary>
+        /// Uses a custom spell: the first element's basic movement and the second element's advanced
+        /// movement, run with the spell's stats and colours.
+        /// </summary>
+        public bool EquipSpell(CustomSpell spell)
+        {
+            if (spell == null || spell == ActiveSpell) return false;
+            if (DenySwitch()) return false;
+            Switch(spell.Core, spell);
+            return true;
+        }
+
+        void Switch(MagicElement element, CustomSpell spell)
+        {
+            EndSpecial();
             active.Exit();
+            // Undo the previous spell's setup of its two modes.
+            if (basicMode != null) { basicMode.UseInfo(null); basicMode.AllowAdvanced = true; }
+            if (advancedMode != null) { advancedMode.UseInfo(null); advancedMode.AllowAdvanced = true; }
+            active.UseInfo(null);
+            basicMode = advancedMode = null;
+            advancedOwns = false;
+            castMasked = false;
+
             Current = element;
+            ActiveSpell = spell;
+            spellInfo = null;
+            Mods = default;
+            if (spell != null)
+            {
+                // A spell runs two modes: the first element's for its basic movement (the trigger cast,
+                // its own advanced moves switched off) and the second element's for its advanced moves.
+                basicMode = modes[(int)spell.A];
+                advancedMode = modes[(int)spell.B];
+                spellInfo = spell.BuildInfo(spell.A);
+                basicMode.UseInfo(spellInfo);
+                advancedMode.UseInfo(spell.BuildInfo(spell.B));
+                basicMode.AllowAdvanced = false;
+                advancedMode.AllowAdvanced = true;
+                Mods = spell.ModifiersFor(spell.A);
+            }
             active = modes[(int)element];
             active.Enter();
+            if (advancedMode != null) Input.TabIsFireBomb = advancedMode.AdvancedUsesTab;
 
             Wheel.SetCurrent((int)element);
+            Wheel.SetCurrentSpell(SpellBook.IndexOf(spell));
             Staff.SetElement(CurrentInfo);
             Fx.SetElement(CurrentInfo);
             Input.Haptic(false, 0.5f, 0.08f);
             Input.Haptic(true, 0.3f, 0.06f);
             ElementChanged?.Invoke(element);
+        }
+
+        // ------------------------------------------------------------------ spells: special move
+
+        ComboSpecial special;
+
+        /// <summary>The combo's special move while it runs (Shift + Tab + Space), else null.</summary>
+        public ComboSpecial Special => special;
+
+        void StartSpecial()
+        {
+            if (ActiveSpell == null)
+            {
+                // A single element has no special move: a little fizzle.
+                Fx.Burst(AimOrigin, CurrentInfo, 12, 1f);
+                Input.Haptic(true, 0.2f, 0.06f);
+                return;
+            }
+            if (special != null || DenySwitch()) return;
+
+            active.Exit();
+            castMasked = true; // the trigger stays quiet during the special
+            special = ComboSpecials.Create(ActiveSpell);
+            special.Begin(this, ActiveSpell);
+        }
+
+        void EndSpecial()
+        {
+            if (special == null) return;
+            special.End();
+            special = null;
+
+            // Back to the spell's own setup, the basic movement in charge.
+            basicMode.UseInfo(ActiveSpell.BuildInfo(ActiveSpell.A));
+            basicMode.AllowAdvanced = false;
+            advancedMode.UseInfo(ActiveSpell.BuildInfo(ActiveSpell.B));
+            advancedMode.AllowAdvanced = true;
+            advancedOwns = false;
+            castMasked = false;
+            active = basicMode;
+            Mods = ActiveSpell.ModifiersFor(active.Element);
+            active.Enter();
+            Input.TabIsFireBomb = advancedMode.AdvancedUsesTab;
+        }
+
+        /// <summary>The mode that plays an element (a special runs the modes of both its elements).</summary>
+        public ElementLocomotion ModeOf(MagicElement e) => modes[(int)e];
+
+        /// <summary>The stride while a special runs one of its parts.</summary>
+        public void SetSpecialMods(SpellModifiers mods) => Mods = mods;
+
+        // ------------------------------------------------------------------ spells: basic + advanced
+
+        ElementLocomotion basicMode, advancedMode;
+        bool advancedOwns;
+        bool castMasked;
+        float ownTime;
+
+        /// <summary>True while a spell's advanced movement (its second element) has the controls.</summary>
+        public bool AdvancedActive => advancedOwns;
+
+        /// <summary>
+        /// The basic mode runs until the advanced element's button is pressed (Tab, Space, Shift ...): then
+        /// the advanced mode takes over, with the trigger off, until its move is done, and hands back.
+        /// </summary>
+        void UpdateSpellOwner(float dt)
+        {
+            if (advancedMode == null) return;
+            ownTime += dt;
+            if (!advancedOwns)
+            {
+                Input.TabIsFireBomb = advancedMode.AdvancedUsesTab; // Tab belongs to the advanced element
+                if (advancedMode.AdvancedStart && basicMode.CanExit) HandOver(true);
+            }
+            else if (ownTime > 0.3f && !advancedMode.AdvancedBusy && advancedMode.CanExit)
+            {
+                HandOver(false);
+            }
+        }
+
+        void HandOver(bool toAdvanced)
+        {
+            active.Exit();
+            advancedOwns = toAdvanced;
+            castMasked = toAdvanced;
+            active = toAdvanced ? advancedMode : basicMode;
+            Mods = ActiveSpell.ModifiersFor(active.Element);
+            active.Enter();
+            Input.TabIsFireBomb = advancedMode.AdvancedUsesTab;
+            ownTime = 0f;
+            if (toAdvanced)
+            {
+                Staff.Pulse(0.6f);
+                Fx.Burst(Rig.BodyCenter, ElementDatabase.Get(advancedMode.Element), 30, 1.5f);
+            }
         }
 
         // ------------------------------------------------------------------ helpers for modes
@@ -151,9 +408,10 @@ namespace MagicalLocomotion
         public Vector3 AimOrigin => Staff.Tip.position;
         public Vector3 AimDir => Rig.RightAim.forward;
 
-        public bool CastHeld => Input.CastHeld && !Wheel.IsOpen;
-        public bool CastPressed => Input.CastPressed && !Wheel.IsOpen;
-        public bool CastReleased => Input.CastReleased;
+        // The trigger is off while a spell's advanced element has the controls (its basic cast belongs to the other one).
+        public bool CastHeld => Input.CastHeld && !Wheel.IsOpen && !castMasked;
+        public bool CastPressed => Input.CastPressed && !Wheel.IsOpen && !castMasked;
+        public bool CastReleased => Input.CastReleased && !castMasked;
 
         public bool AimRaycast(float maxDistance, out RaycastHit hit)
         {
@@ -163,7 +421,22 @@ namespace MagicalLocomotion
         /// <summary>Accelerates the horizontal velocity toward the stick direction.</summary>
         public void Steer(float speed, float sharpness, float dt)
         {
-            Vector3 target = MoveDirFlat() * speed;
+            Vector3 move = MoveDirFlat();
+            Vector3 target = move * speed;
+            var mods = Mods;
+            if (mods.Active)
+            {
+                // A custom spell reshapes the stride: its speed, how fast it gets going (acceleration),
+                // how fast it stops (friction) and how well it steers in the air.
+                target *= mods.Speed;
+                sharpness *= !Grounded ? mods.AirControl : move.sqrMagnitude > 0.01f ? mods.Acceleration : mods.Friction;
+                if (mods.Wobble > 0.01f && target.sqrMagnitude > 0.25f)
+                {
+                    // Unsteady spells sway from side to side.
+                    float n = (Mathf.PerlinNoise(Time.time * 1.7f, 3.3f) - 0.5f) * 2f;
+                    target += Vector3.Cross(Vector3.up, target.normalized) * n * mods.Wobble * 0.6f * target.magnitude;
+                }
+            }
             Vector3 h = new Vector3(Velocity.x, 0f, Velocity.z);
             h = Vector3.Lerp(h, target, MagicBuild.ExpLerp(sharpness, dt));
             Velocity.x = h.x;
@@ -214,13 +487,32 @@ namespace MagicalLocomotion
         /// </summary>
         public void WrapTo(Vector3 feet)
         {
-            bool restart = !active.KeepsStateOnWrap;
+            bool restart = special == null && !active.KeepsStateOnWrap; // a special move keeps going
             Vector3 v = Velocity;
             if (restart) active.Exit();
             Teleport(feet);
             Velocity = v;
             if (restart) active.Enter();
             Fx.Burst(Rig.BodyCenter, CurrentInfo, 40, 2f);
+        }
+
+        /// <summary>
+        /// Travels to another place (a realm gate): restarts the mode so casts aimed at the old place end,
+        /// stops all motion, turns to face <paramref name="yaw"/> and makes the place the respawn point.
+        /// </summary>
+        public void TravelTo(Vector3 feet, float yaw)
+        {
+            EndSpecial(); // a running special move is cut short
+            active.Exit();
+            Velocity = Vector3.zero;
+            Rig.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            Teleport(feet);
+            safePoint = feet;
+            active.Enter();
+            Fx.Flash(CurrentInfo.GlowColor, 0.7f);
+            Fx.Burst(Rig.Feet + Vector3.up, CurrentInfo, 80, 3f, ring: true);
+            Input.Haptic(false, 0.7f, 0.2f);
+            Input.Haptic(true, 0.7f, 0.2f);
         }
 
         public void Teleport(Vector3 feet)
@@ -259,6 +551,7 @@ namespace MagicalLocomotion
 
         public void Respawn()
         {
+            EndSpecial(); // a running special move is cut short
             active.Exit();
             Velocity = Vector3.zero;
             Teleport(safePoint.y > KillHeight + 5f ? safePoint + Vector3.up * 0.2f : spawnPoint);

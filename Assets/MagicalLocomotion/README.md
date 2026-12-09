@@ -40,6 +40,8 @@ With Quest Link you can press Play in the editor with the headset on. The rig de
 | Open the magic wheel | **hold left grip**, or **tap** it to keep the wheel open | **hold Tab**, or **tap** it to keep the wheel open |
 | Choose an element | tilt left stick toward a disc, **or touch a disc with the staff tip** | move the mouse toward a disc |
 | Confirm | release grip (or press it again after a tap) | release Tab (or press it again after a tap) |
+| Spell Creator | B + A, or with the wheel open: pointer in the centre, right trigger | Shift + Space, or with the wheel open: pointer in the centre, left click |
+| Spell book page (wheel open) | X / Y | Q / E |
 | Quick switch | X / Y = previous / next | Q / E, or keys 1–8 |
 | Move / turn | left stick / right stick (30° snap) | WASD / mouse |
 | Cast the element's movement | **right trigger** | left mouse button |
@@ -68,6 +70,111 @@ Each element has two layers: a **stride** (thumbstick: its own speed, accelerati
 | 🌊 Water | **Tidal Glide** | momentum, low friction, sways with the current | hold to raise a curling, painted-water wave under you and ride it where you look (A / D slide sideways). While you ride it swells (taller and wider) and the ride surges more and more; bigger waves (height × width) are faster. Let go and you glide on along its path, further the bigger the wave was (12 m for the initial wave, up to 250 m, `GlideDistance`), while the wave rolls on by itself, still growing, until it reaches the edge of the world and sinks away. Shape it with Shift + arrows (B + right stick on Quest): Up taller, Down lower, Left / Right stretch that side. Let go of Shift and it slowly returns to its initial size (2.5 m tall, 8 m wide). Tuning in `TidalGlide`. **River form:** tap Tab (both thumbsticks clicked on Quest; in Water the wheel opens with Shift + Tab) to turn into a river: you flow along the ground where the staff points (desktop: where you look) at 14 m/s, stick forward / back faster / slower, A / D drift sideways, and lay a 3.2 m wide river behind you. Tap Tab again to take shape (switching element does it too). **The river stays**, and if you end within 5 m of where you started it closes into a loop. **Riding it, like a carousel:** whenever Water is selected, touch any of your rivers and you are locked onto it and carried along its middle (the way you were moving, or else the way you look) until you press Shift (B on Quest). A loop goes round and round; on an open river you turn round at each end and ride back. Up arrow or U (left stick up) speeds up, Down arrow or D (left stick down) slows down, from 1 to 45 m/s (starts at 8 m/s), and the speed stays where you leave it. After stepping off you glide on, and a river takes you again only once you have left it and touch it anew. Up to 16 rivers, then the oldest dries up. Tuning in `TidalGlide.River.cs` and `WaterRiver`. **Lake (wave + river together):** as a river pull the trigger, or while riding a wave tap Tab: the water pools into a swirling lake just ahead of you (radius 8 m for the initial wave, 5–40 m, bigger for a bigger wave; the river stays, the wave sinks into it). The lake stays. With Water selected, go into it (walking, gliding or on a wave) and you come out on the opposite shore, straight across through its middle, at the same speed. Up to 8 lakes. Tuning in `TidalGlide.Lake.cs` and `WaterLake` | medium / smooth |
 | 🌙 Darkness | **Shadow Phase** | glide along the ground with normal gravity, **pass through walls** | **Shadow paths:** your own shadow lies on the ground (cast by the moving sun) and dark paths lead from it to the shadows of the 4 closest objects (trees, rocks, bushes ..., up to 30 m away). Point the staff (desktop: look) at one, it glows; pull the trigger to slip along it into that shadow at 12 m/s, through anything in the way. From there the paths lead on to the next 4 shadows (not back to the one you are in), so you move shadow to shadow, one at a time. The shadows, and the paths, move with the sun. **Headset on, your real shadow:** your shadow is drawn from your tracked head and controllers (head, shoulders, arms out to your real hands, the staff, torso and legs, projected along the sunlight), so it crouches, leans and waves with you, and the paths start at your shadow's head. Reach so that your shadow's hand or staff tip touches a pool and that path is chosen (pointing the staff works too). No shadow near: hold the trigger to rush. **Under the moon** (the whole night): paths reach 10× as far (300 m) and every shadow speed is 10× (`ShadowPhase.MoonBoost`), and you can **teleport wherever you point**: hold Shift (B on Quest) to aim, a turning ring of darkness marks the spot (up to 1.5 km), press Space (A) to be there. By day Shift + Space only buzzes. Drawback: you can only switch away in open space. Tuning in `ShadowPhase` and `ShadowCasters` | slow / steady |
 | 🌀 Air | **Zephyr Flight** | low gravity (0.2×), drifts, feather fall. **Jump to fly** (the only element that can fly): constant forward glide where you look, left / right slides, hold jump to climb (you keep your height when you let go), hold descend to sink, touch the ground to land. **Double-tap jump for super speed** (4×, `ZephyrFlight.SuperSpeedMultiplier`); double-tap again or land to stop | hold to soar in 3D where the staff points | medium / airy |
+
+## The Spell Creator (custom spells)
+
+A full-view **control panel** (`SpellCreator`), laid out like a character creator in the game's own pastel style.
+Open it anywhere: **Shift + Space** (B + A on Quest), or click the magic wheel's **centre**. You and the world behind
+it stop while it is open; it does not open while your element cannot be stopped (e.g. inside a wall as a shadow).
+
+- **Top bar:** tabs **ELEMENTS**, **PATH**, **LOOK**, **STATS**.
+- **Left, the spell card:** the **BASIC** and **ADVANCED** element slots (click one to select it), the spell's name
+  (Fire + Water = Steam ...), recipe and moves. Below it the **spell book**: click a saved spell to load its
+  elements and drawings.
+- **Centre, the sketch stage.**
+- **Right, the tab's tools:** the element wheel (ELEMENTS), the sketch tools (PATH, LOOK), or the six movement
+  components and how to use the moves (STATS).
+- **Bottom:** the controls, **Random**, **Close**, **BIND SPELL**.
+
+### Sketching a spell (PATH and LOOK)
+
+Drawing works like a 3D sketching app (`SpellSketch.cs`): you draw on a **plane facing you through the stage**
+(its frame shows where it is); **turn the stage** and **move the plane nearer or farther** to draw in any direction.
+
+- **PATH** shows a small you on a map grid (a square = 9 m, the gold arrow is where you face). The line you draw is
+  the path your **special move** flies you along: it always starts at you, and each new stroke continues from the
+  end of the path. The special then flies it (at 12 m/s + 6 × its speed) instead of the first element's advanced
+  move, and the second element's advanced move finishes, as before. A wall or the ground in the way ends the flight.
+- **LOOK** shows a big you on a podium. The lines you draw around it are the spell's look: at your size, they glow
+  around you in the second element's colour **whenever you cast** and during the special (`SpellAura`).
+- **Tools:** Draw, Erase (point at a line), Undo, Redo, Clear (this tab's lines), Reset view, **Mirror** (LOOK: each
+  line is copied to the other side), and three stroke profiles: **Round**, **Flat**, **Ribbon** (tapered).
+- Drawings are saved with the spell when you bind it (PlayerPrefs, one per spell, `SketchStore`).
+
+| | Meta Quest Touch | Desktop |
+|---|---|---|
+| Point | right controller | mouse (free cursor while the panel is open) |
+| Click a button, pick an element, draw | right trigger | left click (hold to draw) |
+| Turn the stage | left stick | right-drag or arrow keys |
+| Draw plane nearer / farther | right stick up / down | mouse wheel |
+| Tabs | X / Y | Q / E or 1–4 |
+| Undo / Redo / Mirror / Clear | the buttons | Z / Y / M / Delete |
+| Bind | A | Space |
+| Close (from any tab) | B | **X**, Esc, Backspace or Left Ctrl |
+
+- **Bind:** the spell and its drawings go into your **spell book** (8 slots, kept between sessions; the oldest is
+  dropped when full) and it is in use at once.
+- **Two wheels, one wheel button:** the magic wheel has two pages, shown as tabs above it: **ELEMENTS** (the basic
+  elements) and **SPELL BOOK** (your custom spells). With the wheel open, **X / Q** shows the elements and **Y / E**
+  the spell book (Quest: or touch a tab with the staff tip). It opens on the spell book while a spell is in use, on
+  the elements otherwise. With a spell whose advanced move uses Tab, the desktop wheel is **Shift + Tab**; the wrist
+  HUD reminds you. Picking an element (wheel, 1–8, or Q / E with the wheel closed) ends the spell.
+- **Shift + Space** stays its move where it already is one: Earth's meteor dive in the air, and Darkness' moon
+  teleport at night (as the element, or as a spell's advanced move).
+
+**The movement components** (`SpellCombos.cs`): light elements (Air, Fire, Light, Electricity) give the **power
+half** (speed, acceleration, air control), heavy elements (Earth, Water, Nature, Darkness) give the **control half**
+(steadiness, friction, gravity). Gravity is the two gravities multiplied (Air + Earth = 0.2 × 1.6 = 0.32). The twelve
+light + light and heavy + heavy combos have hand-made stats, and Storm and Depression have overrides. The spell
+reshapes the shared **stride** (walking speed, acceleration, stopping, air steering, a sway when it is unsteady) and
+runs the core element's cast with the spell's gravity and steadiness; the cast itself keeps its own speeds.
+
+### Basic + advanced movement
+
+Every element has a **basic** movement (its trigger cast) and an **advanced** one (its special button). A spell
+takes the basic movement of its **first** element and the advanced movement of its **second**:
+
+| Element | Basic (trigger) | Advanced |
+|---|---|---|
+| Electricity | Lightning Blink | Storm Ride: Tab (both sticks) up into the clouds, again to strike down |
+| Fire | Blaze Blast | Fire Bomb: hold Tab (both sticks), release |
+| Light | Radiant Beam | Prism Dash: hold Space (A); Nuclear Light: Tab in the air |
+| Earth | Stone Leap | Meteor Dive: Shift + Space (B + A) in the air |
+| Nature | Verdant Vine | Plant Growth: direction + Space (stick + A) |
+| Water | Tidal Glide | River Form: Tab (both sticks), trigger as a river makes a lake |
+| Darkness | Shadow Paths | Moon Teleport: at night Shift (B) to aim, Space (A) to go |
+| Air | Zephyr Soar | Flight: Space (A) to take off, double-tap for super speed |
+
+How it works (`MagicLocomotion.UpdateSpellOwner`): the spell runs the first element's mode with its own advanced
+moves switched off (`ElementLocomotion.AllowAdvanced`). When you press the second element's advanced button
+(`AdvancedStart`), that element's mode takes over with the trigger off, until its move is done (`AdvancedBusy`),
+then hands back. So Fire + Water is a fire-blast ride on the trigger and river form on Tab. Buttons the advanced
+move uses belong to it: with Air, Light or Nature as the advanced element, Space starts that move instead of
+jumping (Nature only with a direction held); with Darkness, Shift at night starts aiming.
+
+### Special move: Shift + Tab + Space
+
+Every combo also has its own **special** move: hold **Shift + Tab + Space** together (Quest: **B + A + click the
+left thumbstick**). It owns the movement until it ends, then the spell's basic movement takes over again. A single
+element has no special (a little fizzle). The chord wins over its parts: if Shift + Tab already opened the wheel,
+the wheel closes again, and Shift + Space waits 0.15 s before opening the Spell Creator in case Tab joins in.
+
+The special **merges the advanced moves of both elements**, one after the other:
+
+1. The **first** element's advanced move, its shape, in the **second** element's colour.
+2. As soon as that one is done, the **second** element's advanced move as the finisher.
+
+E.g. Fire + Water (Steam): a blue fire bomb blasts you up, then you come down as a river. Water + Fire: a river
+form in fire's colour, then a fire bomb. The special presses each move's buttons for you (the stick still
+steers); Earth hops first if you are on the ground, since its meteor dive needs the air, and Darkness' moon
+teleport works by day during a special.
+
+Both parts run with **both elements' movement components added together** (`CustomSpell.SpecialStats`): speed,
+acceleration, air control and friction are summed, steadiness tops out at 1, and gravity multiplies (two light
+elements float). So a special is stronger than either element on its own.
+
+A combo can still get a move of its own: subclass `ComboSpecial` and register it in `ComboSpecials`
+(`Locomotion/ComboSpecial.cs`); it then replaces the merged move.
 
 ## The meadow world
 

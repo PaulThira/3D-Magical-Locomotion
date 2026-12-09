@@ -77,10 +77,14 @@ namespace MagicalLocomotion
 
         // ---------------------------------------------------------------- river form
 
+        public override bool AdvancedStart => L.Input.FireBombPressed && !L.Wheel.IsOpen;
+        public override bool AdvancedBusy => riverForm || onRail;
+        public override bool AdvancedUsesTab => true;
+
         /// <summary>The special button toggles the river form.</summary>
         void UpdateRiverToggle()
         {
-            if (!L.Input.FireBombPressed || L.Wheel.IsOpen) return;
+            if (!AllowAdvanced || !L.Input.FireBombPressed || L.Wheel.IsOpen) return;
             if (riverForm) EndRiverForm(glide: true);
             else StartRiverForm();
         }
