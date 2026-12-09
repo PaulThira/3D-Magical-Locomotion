@@ -109,7 +109,7 @@ namespace MagicalLocomotion
 
         /// <summary>V's line in the how-to: the shape ride, all elements merged.</summary>
         public string ShapeRideText => "SHAPE  " + QuadSpecialKey + ": " + ShapeRideName + ", " + (IsQuad ? "all four" : "both")
-            + " elements merged - " + Sketch.TriggerHow;
+            + " elements merged - " + Sketch.TriggerHow + "\n" + ShapeElements.RolesText(this);
 
         /// <summary>"Blaze Blast (Fire)  +  River Form (Water)".</summary>
         public string MovesText => BasicName + " (" + BasicInfo.DisplayName + ")  +  " + ElementMoves.Advanced(B) + " (" + AdvancedInfo.DisplayName + ")"
@@ -218,6 +218,7 @@ namespace MagicalLocomotion
             info.Color = Color;
             info.GlowColor = GlowColor;
             info.AdditiveFx = true;
+            info.GravityScale *= ShapeElements.SurfaceGravity(ShapeElements.Surface(this)); // the surface element's weight
             return info;
         }
 

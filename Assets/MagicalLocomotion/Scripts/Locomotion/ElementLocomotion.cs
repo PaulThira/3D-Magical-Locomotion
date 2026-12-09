@@ -12,6 +12,8 @@ namespace MagicalLocomotion
     {
         protected MagicLocomotion L;
         protected ElementInfo Info;
+        /// <summary>A shape ride's top speed, times (its surface element: see ShapeElements).</summary>
+        public float RideSpeedScale = 1f;
         protected MagicFX Fx => L.Fx;
 
         public void Setup(MagicLocomotion owner)
