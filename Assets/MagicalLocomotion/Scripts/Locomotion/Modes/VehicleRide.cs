@@ -45,9 +45,16 @@ namespace MagicalLocomotion
         BlastShape shape;
         Transform spin;
         bool riding;
+        /// <summary>Riding, or a tube dash still carrying you.</summary>
+        public override bool AdvancedBusy => riding || tubeBody != null;
         float form, rideTime, hapticTimer, fxTimer, bounceTimer;
         Vector3 heading = Vector3.forward;
         float spinAngle;
+
+        // The next vehicle, built ahead of time and hidden, so pressing the trigger only has to show it.
+        BlastShape spare;
+        Transform spareSpin;
+        float spareTimer;
 
         // Tunnel: the tube being dashed through.
         Transform tubeBody;
@@ -79,6 +86,37 @@ namespace MagicalLocomotion
             SpellColours.UseGradient(shellMat, gradientTex);
             MagicMaterials.SetColor(solidMat, Color.white);
             SpellColours.UseGradient(solidMat, gradientTex);
+            DropSpare();     // its colours or size changed
+            PrepareSpare();
+        }
+
+        /// <summary>The prebuilt vehicle if there is one (shown now), otherwise a new one.</summary>
+        BlastShape TakeVehicle(out Transform spinner)
+        {
+            if (spare == null) return BuildVehicle(kind, out spinner);
+            var s = spare;
+            spinner = spareSpin;
+            spare = null;
+            spareSpin = null;
+            if (spinner != null) spinner.localRotation = Quaternion.identity;
+            s.gameObject.SetActive(true);
+            spareTimer = 0.4f; // build the next one a little after this ride ends, not right now
+            return s;
+        }
+
+        /// <summary>Builds the next vehicle, hidden (not for the tunnel: each tube is built for its own length).</summary>
+        void PrepareSpare()
+        {
+            if (spare != null || kind == SpellSketch.Tunnel || kind <= SpellSketch.NoVehicle || lineMat == null) return;
+            spare = BuildVehicle(kind, out spareSpin);
+            spare.gameObject.SetActive(false);
+        }
+
+        void DropSpare()
+        {
+            if (spare != null) Object.Destroy(spare.gameObject);
+            spare = null;
+            spareSpin = null;
         }
 
         /// <summary>
@@ -88,6 +126,8 @@ namespace MagicalLocomotion
         LineRenderer CageLine(string name, Transform parent, float width, float t = -1f, bool loop = false)
         {
             var lr = MagicBuild.Line(name, parent, lineMat, width, colour, false, loop);
+            lr.numCapVertices = 0;     // thin glowing lines: rounded caps and corners only add vertices
+            lr.numCornerVertices = 0;
             if (t < 0f) lr.colorGradient = lineGradient;
             else MagicBuild.SetLineColor(lr, SpellColours.At(colours, t));
             return lr;
@@ -112,10 +152,11 @@ namespace MagicalLocomotion
         public override void Tick(float dt)
         {
             bounceTimer -= dt;
+            if (!riding && spare == null && (spareTimer -= dt) <= 0f) PrepareSpare(); // the next vehicle, built while you walk
             if (kind == SpellSketch.Tunnel) TunnelTick(dt);
             else
             {
-                bool want = L.CastHeld;
+                bool want = L.ShapeHeld;
                 if (want && !riding) StartRide();
                 if (!want && riding) EndRide();
                 if (riding)
@@ -154,7 +195,7 @@ namespace MagicalLocomotion
             spinAngle = 0f;
             heading = Flat(L.Rig.Head.forward);
             if (heading == Vector3.zero) heading = Vector3.forward;
-            shape = BuildVehicle(kind, out spin);
+            shape = TakeVehicle(out spin);
             PlaceVehicle(0f);
             L.Staff.Pulse();
             Fx.Burst(L.Rig.BodyCenter, Info, 40, 3f, true, 0.1f);
@@ -275,7 +316,8 @@ namespace MagicalLocomotion
             else if (!wheel && input.DescendHeld) rise = -1f;
             float vy = rise * LiftSpeed * SpeedFactor;
             Vector3 feet = L.Rig.Feet;
-            if (vy > 0f && feet.y - GroundBelow(feet, feet.y) > MaxLiftHeight * size) vy = 0f; // high enough
+            // High enough? (The probe has to reach below the cap, or it would find no ground and never stop.)
+            if (vy > 0f && feet.y - GroundBelow(feet, feet.y - 1000f, MaxLiftHeight * size + 5f) > MaxLiftHeight * size) vy = 0f;
             vy *= Mathf.Clamp01(rideTime / 0.3f); // a gentle start
 
             Vector3 drift = wheel ? Vector3.zero : L.MoveDirFlat() * 2.5f;
@@ -321,7 +363,7 @@ namespace MagicalLocomotion
         void TunnelTick(float dt)
         {
             tunnelCooldown -= dt;
-            if (tubeBody == null && L.CastHeld && tunnelCooldown <= 0f) StartTube();
+            if (tubeBody == null && L.ShapeHeld && tunnelCooldown <= 0f) StartTube();
 
             if (tubeBody != null)
             {
@@ -341,7 +383,7 @@ namespace MagicalLocomotion
                     // Out of the far end: keep some speed, and chain the next tube if the trigger is still held.
                     L.Velocity = tubeDir * (speed * 0.45f);
                     tunnelCooldown = 0.15f;
-                    if (L.CastHeld && !blocked) StartTube();
+                    if (L.ShapeHeld && !blocked) StartTube();
                 }
                 Trail(L.Rig.BodyCenter, speed, dt);
             }
@@ -382,7 +424,7 @@ namespace MagicalLocomotion
         void EndTube()
         {
             if (tubeBody == null) return;
-            if (shape != null) shape.Release(Vector3.zero);
+            if (shape != null) shape.Release(Vector3.zero, 0.25f); // gone quickly, so chained tubes don't pile up
             shape = null;
             tubeBody = null;
             Fx.Burst(L.Rig.BodyCenter, Info, 30, 3f, true, 0.1f);
@@ -486,12 +528,12 @@ namespace MagicalLocomotion
             body.SetParent(root.transform, false);
             body.localScale = new Vector3(1f, 1f, 0.01f);
             float r = 1.4f * size, w = 0.04f * Mathf.Sqrt(size);
-            int rings = Mathf.Max(3, Mathf.RoundToInt(length / 1.5f));
+            int rings = Mathf.Max(3, Mathf.RoundToInt(length / 3f)); // a ring every ~3 m
             for (int i = 0; i <= rings; i++)
                 Ring(body, new Vector3(0f, 0f, length * i / rings), Quaternion.identity, r, i == 0 || i == rings ? w * 2f : w, i / (float)rings); // the colours run along the tube
-            for (int j = 0; j < 8; j++)
+            for (int j = 0; j < 6; j++)
             {
-                float a = j * 45f * Mathf.Deg2Rad;
+                float a = j * 60f * Mathf.Deg2Rad;
                 var p = new Vector3(Mathf.Sin(a) * r, Mathf.Cos(a) * r, 0f);
                 MagicBuild.SetPoints(CageLine("Rail", body, w * 0.7f), new[] { p, p + Vector3.forward * length });
             }
@@ -503,7 +545,7 @@ namespace MagicalLocomotion
             var lr = CageLine("Ring", parent, width, t, true);
             lr.transform.localPosition = pos;
             lr.transform.localRotation = rot;
-            MagicBuild.SetPoints(lr, MagicBuild.Circle(radius, 40));
+            MagicBuild.SetPoints(lr, MagicBuild.Circle(radius, 24));
         }
 
         GameObject Shell(PrimitiveType type, Transform parent, Vector3 pos, Vector3 scale)
@@ -539,16 +581,6 @@ namespace MagicalLocomotion
         }
 
         /// <summary>Height of the ground below p (ignoring the player), or fallback if there is none.</summary>
-        float GroundBelow(Vector3 p, float fallback)
-        {
-            var hits = Physics.RaycastAll(p + Vector3.up * 0.5f, Vector3.down, 30f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            float best = float.NegativeInfinity;
-            foreach (var hit in hits)
-            {
-                if (hit.collider.transform.IsChildOf(L.transform)) continue;
-                if (hit.point.y > best) best = hit.point.y;
-            }
-            return float.IsNegativeInfinity(best) ? fallback : best;
-        }
+        float GroundBelow(Vector3 p, float fallback, float distance = 30f) => ProbeGround(p, fallback, distance);
     }
 }

@@ -201,13 +201,17 @@ namespace MagicalLocomotion
             return go;
         }
 
+        static readonly System.Collections.Generic.List<Color> discColors = new System.Collections.Generic.List<Color>();
+
+        /// <summary>Recolours a disc (centre and rim) without allocating.</summary>
         public static void SetDiscColors(GameObject disc, Color inner, Color outer)
         {
             var mesh = disc.GetComponent<MeshFilter>().sharedMesh;
-            var cols = mesh.colors;
-            cols[0] = inner;
-            for (int i = 1; i < cols.Length; i++) cols[i] = outer;
-            mesh.colors = cols;
+            discColors.Clear();
+            int n = mesh.vertexCount;
+            if (n > 0) discColors.Add(inner);
+            for (int i = 1; i < n; i++) discColors.Add(outer);
+            mesh.SetColors(discColors);
         }
 
         public static float Smooth01(float t)

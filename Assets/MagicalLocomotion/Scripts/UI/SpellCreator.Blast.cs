@@ -5,7 +5,7 @@ namespace MagicalLocomotion
 {
     /// <summary>
     /// The Spell Creator's BLAST tab: a small 3D shape editor in the style of Gravity Sketch. The shape you
-    /// build around the figure is what you ride on the trigger (<see cref="BlastRide"/>), like Water's wave:
+    /// build around the figure is what you ride on V (right stick click) (<see cref="BlastRide"/>), like Water's wave:
     /// you stand on top of it, above the figure or on its middle (the gold disc shows where).
     ///
     ///   Primitives: Sphere, Cube, Cylinder, Cone, Torus - pick one, click in the stage to place it (1 m).
@@ -28,6 +28,7 @@ namespace MagicalLocomotion
 
         Transform blastView, blastPieces;
         GameObject blastGroup, blastMirrorMarker, riderMarker;
+        bool riderMarkerDirty;
         TextMesh blastTitle, blastHelp, blastSelected, lookShapeSize;
         GameObject lookShapeGroup;
         GameObject vehiclePreview;
@@ -53,9 +54,14 @@ namespace MagicalLocomotion
 
         bool OnBlastTab => tab == Tab.Blast;
 
-        /// <summary>The trigger move as drawn right now: Blast Ride once a blast shape exists.</summary>
-        string LiveBasicName(MagicElement first) => sketch.ReplacesTrigger ? sketch.TriggerName : ElementMoves.Basic(first);
-        string LiveBasicHow(MagicElement first) => sketch.ReplacesTrigger ? sketch.TriggerHow : ElementMoves.BasicHow(first);
+        /// <summary>The trigger (Click) move: always the first element's basic move.</summary>
+        string LiveBasicName(MagicElement first) => ElementMoves.Basic(first);
+        string LiveBasicHow(MagicElement first) => ElementMoves.BasicHow(first);
+
+        /// <summary>V's line as drawn right now: the 3D shape (or BLAST shape) ride, all elements merged; "" without one.</summary>
+        string LiveShapeLine(CustomSpell spell) => !sketch.ReplacesTrigger ? ""
+            : "SHAPE  " + CustomSpell.QuadSpecialKey + ": " + sketch.TriggerName + ", " + (spell.IsQuad ? "all four" : "both")
+              + " elements merged - " + sketch.TriggerHow;
 
         // ================================================================== build
 
@@ -422,6 +428,9 @@ namespace MagicalLocomotion
             if (riderMarker == null) return;
             riderMarker.SetActive(sketch.HasBlast && !sketch.HasVehicle); // a vehicle replaces the wave ride
             if (!sketch.HasBlast || sketch.HasVehicle) return;
+            // Building the whole shape and scanning it is the costly part: only when the BLAST tab shows it.
+            if (!OnBlastTab) { riderMarkerDirty = true; return; }
+            riderMarkerDirty = false;
             var whole = BlastMesh.Build(sketch.Blast);
             riderMarker.transform.localPosition = BlastMesh.RiderSpot(whole) + Vector3.up * 0.03f;
             Destroy(whole);
@@ -437,8 +446,8 @@ namespace MagicalLocomotion
             lookShapeSize.text = sketch.HasVehicle ? "size " + sketch.VehicleScale.ToString("0.0") + "x" : "";
             blastHelp.text = (sketch.HasVehicle
                     ? "Your LOOK has a 3D " + SpellSketch.VehicleLabels[sketch.Vehicle].ToLowerInvariant() + ": its ride\n("
-                        + SpellSketch.VehicleMoves[sketch.Vehicle] + ") is on the trigger instead of this one.\n\n"
-                    : "You ride standing on top of the shape, on the\ngold disc. Hold the trigger to ride it like a\nwave (it replaces the BASIC move).\n\n")
+                        + SpellSketch.VehicleMoves[sketch.Vehicle] + ") is on V instead of this one.\n\n"
+                    : "You ride standing on top of the shape, on the\ngold disc. Hold V (right stick click) to ride it\nlike a wave, all elements merged.\n\n")
                 + (player != null && player.Input.XRActive
                     ? "Trigger: place / select + drag / draw.\nReverse: shrink and turn the other way."
                     : "Click: place / select + drag / draw.\nShift + a button (or Reverse): shrink / turn back.\nDelete: delete the selected piece.");
@@ -448,7 +457,7 @@ namespace MagicalLocomotion
 
         /// <summary>
         /// The LOOK tab's 3D SHAPE row: a sphere, capsule, tube or disc around the figure, part of the spell's
-        /// look. Each one is also a way to travel, on the trigger (see <see cref="VehicleRide"/>).
+        /// look. Each one is also a way to travel, on V (see <see cref="VehicleRide"/>).
         /// </summary>
         void BuildLookShapeTools()
         {
@@ -470,7 +479,7 @@ namespace MagicalLocomotion
             lookShapeGroup.SetActive(false);
         }
 
-        /// <summary>Picks the look's 3D shape (0 = none), and with it the trigger's ride.</summary>
+        /// <summary>Picks the look's 3D shape (0 = none), and with it V's ride.</summary>
         void SetVehicle(int v)
         {
             if (sketch.Vehicle == v) return;
@@ -478,8 +487,8 @@ namespace MagicalLocomotion
             sketch.Vehicle = v;
             if (sketch.VehicleSize <= 0.01f) sketch.VehicleSize = 1f;
             ShowStatus(v == SpellSketch.NoVehicle
-                ? "No 3D shape: the trigger is your basic move again"
-                : "A " + SpellSketch.VehicleLabels[v].ToLowerInvariant() + ": the trigger is now " + SpellSketch.VehicleMoves[v]);
+                ? "No 3D shape" + (sketch.HasBlast ? ": V rides your BLAST shape" : "")
+                : "A " + SpellSketch.VehicleLabels[v].ToLowerInvariant() + ": V is now " + SpellSketch.VehicleMoves[v] + ", all elements merged");
             player.Input.Haptic(true, 0.35f, 0.05f);
             RebuildBlast(); // the preview, and the gold disc goes or comes back
             RefreshAll();
@@ -539,6 +548,7 @@ namespace MagicalLocomotion
             if (blastView == null) return;
             blastMirrorMarker.SetActive(OnBlastTab && mirror);
             if (lookShapeGroup != null) lookShapeGroup.SetActive(tab == Tab.Look);
+            if (riderMarkerDirty && OnBlastTab) PlaceRiderMarker();
         }
     }
 }

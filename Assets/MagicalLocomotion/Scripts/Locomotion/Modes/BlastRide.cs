@@ -37,6 +37,8 @@ namespace MagicalLocomotion
 
         BlastShape shape;
         bool riding, gliding;
+        /// <summary>Riding, or still gliding on after letting go.</summary>
+        public override bool AdvancedBusy => riding || gliding;
         float rise, rideTime, groundY, lastSpeed, lastGrowth = 1f;
         float glideSpeed, glideDecay;
         Vector3 heading = Vector3.forward, glideDir;
@@ -77,7 +79,7 @@ namespace MagicalLocomotion
 
         public override void Tick(float dt)
         {
-            bool want = L.CastHeld && mesh != null;
+            bool want = L.ShapeHeld && mesh != null;
             if (want && !riding) StartRide();
             if (!want && riding) EndRide();
 
@@ -189,16 +191,6 @@ namespace MagicalLocomotion
         }
 
         /// <summary>Height of the ground below p (ignoring the player), or fallback if there is none.</summary>
-        float GroundBelow(Vector3 p, float fallback)
-        {
-            var hits = Physics.RaycastAll(p + Vector3.up * 0.5f, Vector3.down, 80f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            float best = float.NegativeInfinity;
-            foreach (var hit in hits)
-            {
-                if (hit.collider.transform.IsChildOf(L.transform)) continue;
-                if (hit.point.y > best) best = hit.point.y;
-            }
-            return float.IsNegativeInfinity(best) ? fallback : best;
-        }
+        float GroundBelow(Vector3 p, float fallback) => ProbeGround(p, fallback, 80f);
     }
 }

@@ -96,6 +96,8 @@ namespace MagicalLocomotion
             public Func<bool> Visible, On;
             public Action Click;
             public float Hover;
+            public Color Painted = new Color(-1f, -1f, -1f, -1f); // last colour written to the mesh (repaint only on change)
+            public float Scaled = -1f;
             public bool Contains(Vector2 p) => Mathf.Abs(p.x - Pos.x) <= Size.x * 0.5f && Mathf.Abs(p.y - Pos.y) <= Size.y * 0.5f;
         }
         readonly List<Widget> widgets = new List<Widget>();
@@ -106,6 +108,9 @@ namespace MagicalLocomotion
         Transform[] wheelDiscs;
         GameObject[] wheelHalos;
         float[] hoverAmount;
+        Color[] haloPainted;        // last colours written to the wheel halos
+        Tool brushPainted = (Tool)(-1);
+        int depthShown = int.MinValue;
         int hoveredElement = -1;
         GameObject[] hexFills;
         LineRenderer[] hexOutlines;
@@ -374,12 +379,18 @@ namespace MagicalLocomotion
             return mesh;
         }
 
+        static readonly List<Color> paintBuffer = new List<Color>();
+
+        /// <summary>One colour for a whole mesh, without allocating.</summary>
         static void Paint(Mesh mesh, Color c)
         {
-            var cols = mesh.colors;
-            for (int i = 0; i < cols.Length; i++) cols[i] = c;
-            mesh.colors = cols;
+            paintBuffer.Clear();
+            for (int i = 0, n = mesh.vertexCount; i < n; i++) paintBuffer.Add(c);
+            mesh.SetColors(paintBuffer);
         }
+
+        /// <summary>True when the slots make a complete spell (like CurrentSpell() != null, without building one).</summary>
+        bool SpellReady => slots[0] != null && slots[1] != null && (!Merging || (slots[2] != null && slots[3] != null));
 
         TextMesh Text(string name, Vector2 pos, string text, float size, Color color, Transform parent = null, TextAnchor anchor = TextAnchor.MiddleCenter)
         {
@@ -1019,7 +1030,8 @@ namespace MagicalLocomotion
                 spellName.color = Color.Lerp(spell.Color, MagicPalette.Plum, 0.55f);
                 recipe.text = Wrap(spell.Recipe, 46);
                 moves.text = Wrap(LiveBasicName(spell.A) + " + " + ElementMoves.Advanced(spell.B)
-                    + (spell.IsQuad ? "  |  special: " + ComboSpecials.NameFor(spell) : ""), 46);
+                    + (spell.IsQuad ? "  |  special: " + ComboSpecials.NameFor(spell) : "")
+                    + (sketch.ReplacesTrigger ? "  |  V: " + sketch.TriggerName : ""), 46);
                 statsBody.text = spell.StatsText();
                 if (spell.IsQuad)
                 {
@@ -1029,13 +1041,17 @@ namespace MagicalLocomotion
                     for (int i = 1; i < 4; i++)
                         sb.Append("\n\n").Append(Wrap(CustomSpell.QuadKeys[i] + ": " + ElementMoves.Advanced(spell.ElementAt(i))
                             + " (" + ElementDatabase.Get(spell.ElementAt(i)).DisplayName + ")", 58));
-                    sb.Append("\n\n").Append(Wrap(CustomSpell.QuadSpecialKey + ": " + SpecialLine(spell).Replace("SPECIAL (Shift + Tab + Space): ", "SPECIAL - "), 58));
+                    if (sketch.ReplacesTrigger) // V rides the shape: the special keeps its chord only
+                        sb.Append("\n\n").Append(Wrap(LiveShapeLine(spell), 58)).Append("\n\n").Append(Wrap(SpecialLine(spell), 58));
+                    else
+                        sb.Append("\n\n").Append(Wrap(CustomSpell.QuadSpecialKey + ": " + SpecialLine(spell).Replace("SPECIAL (Shift + Tab + Space): ", "SPECIAL - "), 58));
                     howBody.text = sb.ToString();
                 }
                 else
                     howBody.text = Wrap("BASIC  " + LiveBasicName(spell.A) + ": " + LiveBasicHow(spell.A), 58)
                         + "\n\n" + Wrap("ADVANCED  " + ElementMoves.Advanced(spell.B) + ": " + ElementMoves.AdvancedHow(spell.B), 58)
-                        + "\n\n" + Wrap(SpecialLine(spell), 58);
+                        + "\n\n" + Wrap(SpecialLine(spell), 58)
+                        + (sketch.ReplacesTrigger ? "\n\n" + Wrap(LiveShapeLine(spell), 58) : "");
             }
             else
             {
@@ -1065,7 +1081,7 @@ namespace MagicalLocomotion
                     stageTitle.text = "LOOK  -  the shape that glows around you while you cast";
                     break;
                 case Tab.Blast:
-                    stageTitle.text = "BLAST  -  the shape you ride on the trigger, like a wave  (a square = 2 m)";
+                    stageTitle.text = "BLAST  -  the shape you ride on V, like a wave  (a square = 2 m)";
                     break;
             }
             sketchTitle.text = tab == Tab.Path ? "PATH TOOLS  (" + pathStrokes + " strokes)" : "LOOK TOOLS  (" + lookStrokes + " strokes)";
@@ -1130,10 +1146,12 @@ namespace MagicalLocomotion
                 Color c = w.Base;
                 if (w.On != null && w.On()) c = Color.Lerp(c, MagicPalette.Gold, 0.6f);
                 c = Color.Lerp(c, Color.white, 0.4f * w.Hover);
-                Paint(w.Mesh, c);
-                w.Go.transform.localScale = Vector3.one * (1f + 0.04f * w.Hover);
+                // Only touch the mesh and transform when something changed (most frames nothing does).
+                if (c != w.Painted) { Paint(w.Mesh, c); w.Painted = c; }
+                float s = 1f + 0.04f * w.Hover;
+                if (s != w.Scaled) { w.Go.transform.localScale = Vector3.one * s; w.Scaled = s; }
             }
-            bool ready = CurrentSpell() != null;
+            bool ready = SpellReady;
             bindButton.Go.transform.localScale = Vector3.one * (ready ? 1.04f + 0.04f * Mathf.Sin(t * 4f) : 1f);
 
             if (elementsGroup.activeSelf)
@@ -1145,7 +1163,13 @@ namespace MagicalLocomotion
                     wheelDiscs[i].localPosition = WheelCentre + DirFor(i) * WheelRadius * (1f + 0.08f * h) + Vector3.back * 0.02f * h;
                     wheelDiscs[i].localScale = Vector3.one * (1f + 0.35f * h);
                     Color g = ElementDatabase.Get(i).GlowColor;
-                    MagicBuild.SetDiscColors(wheelHalos[i], new Color(g.r, g.g, g.b, 0.85f * h + (inSlot ? 0.35f : 0f)), new Color(g.r, g.g, g.b, 0f));
+                    var inner = new Color(g.r, g.g, g.b, 0.85f * h + (inSlot ? 0.35f : 0f));
+                    if (haloPainted == null) haloPainted = new Color[wheelHalos.Length];
+                    if (inner != haloPainted[i])
+                    {
+                        MagicBuild.SetDiscColors(wheelHalos[i], inner, new Color(g.r, g.g, g.b, 0f));
+                        haloPainted[i] = inner;
+                    }
                 }
 
             for (int i = 0; i < 4; i++)
@@ -1161,9 +1185,20 @@ namespace MagicalLocomotion
             planeMarker.localPosition = new Vector3(StagePivot.x, StagePivot.y, StagePivot.z - depth);
             brushTip.gameObject.SetActive(sketchTab && brushInStage);
             brushTip.localScale = Vector3.one * (liveStroke != null ? 1.4f : 1f);
-            MagicBuild.SetDiscColors(brushTip.gameObject, tool == Tool.Erase ? MagicPalette.Pink : Color.white, new Color(1f, 1f, 1f, 0.2f));
+            if (tool != brushPainted)
+            {
+                MagicBuild.SetDiscColors(brushTip.gameObject, tool == Tool.Erase ? MagicPalette.Pink : Color.white, new Color(1f, 1f, 1f, 0.2f));
+                brushPainted = tool;
+            }
             mirrorMarker.SetActive(tab == Tab.Look && mirror);
-            depthLabel.text = sketchTab ? "draw plane: " + (depth >= 0f ? "+" : "") + Mathf.RoundToInt(depth * 100f) + " cm  " + (depth > 0f ? "(nearer)" : depth < 0f ? "(farther)" : "(centre)") : "";
+            // The depth label's text only changes with whole centimetres (setting text rebuilds its mesh).
+            int cm = Mathf.RoundToInt(depth * 100f);
+            int key = sketchTab ? cm : int.MaxValue;
+            if (key != depthShown)
+            {
+                depthShown = key;
+                depthLabel.text = sketchTab ? "draw plane: " + (depth >= 0f ? "+" : "") + cm + " cm  " + (cm > 0 ? "(nearer)" : cm < 0 ? "(farther)" : "(centre)") : "";
+            }
 
             // Turn the figure slowly while nobody is sketching (like a model on a turntable).
             if (!sketchTab) lookOrbit.x += dt * 12f;
