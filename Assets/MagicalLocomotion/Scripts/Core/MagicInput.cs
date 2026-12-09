@@ -104,6 +104,67 @@ namespace MagicalLocomotion
         /// <summary>Set by the wheel: an element is currently hovered.</summary>
         public bool WheelHasChoice { get; set; }
 
+        /// <summary>
+        /// Set while a panel (the Spell Creator) has the controls: the left stick (desktop: the mouse) moves
+        /// <see cref="UiPointer"/> instead of walking or looking, and the magic wheel does not open.
+        /// </summary>
+        public bool UiMode { get; set; }
+        /// <summary>Panel pointer while <see cref="UiMode"/> is on, |v| &lt;= 1 (like the wheel pointer).</summary>
+        public Vector2 UiPointer { get; private set; }
+        /// <summary>Back / close, true on the frame it is pressed: B on Quest, Esc, Backspace or Left Ctrl on desktop.</summary>
+        public bool BackPressed { get; private set; }
+        Vector2 uiVirtual;
+        bool uiWasOn;
+
+        /// <summary>
+        /// Trigger (left click) pressed this frame, also while the wheel is open (where it does not cast):
+        /// the wheel uses it to open the Spell Creator from its centre.
+        /// </summary>
+        public bool WheelClickPressed { get; private set; }
+        bool triggerPrev;
+
+        /// <summary>
+        /// The combo special move: Shift + Tab + Space held together on desktop, B + A + left thumbstick
+        /// click on Quest. True on the frame the last of the three goes down.
+        /// </summary>
+        public bool SpecialPressed { get; private set; }
+        /// <summary>Tab (left thumbstick click on Quest) held: the third key of the special chord.</summary>
+        public bool SpecialTabHeld { get; private set; }
+        bool specialPrev;
+
+        /// <summary>The right thumbstick as it is, also in a panel (Quest only; zero on desktop).</summary>
+        public Vector2 RawRightStick => XRActive && xrTurn != null ? xrTurn.ReadValue<Vector2>() : Vector2.zero;
+
+        /// <summary>
+        /// For this frame, replaces the move buttons (Space, Shift, Tab) with scripted presses: a combo special
+        /// plays an element's advanced move by pressing its buttons for the player. A null move keeps the stick.
+        /// </summary>
+        public void Script(bool jumpPressed, bool jumpHeld, bool modifier, bool bombPressed, bool bombHeld, bool bombReleased, Vector2? move = null)
+        {
+            JumpPressed = jumpPressed;
+            JumpHeld = jumpHeld;
+            ModifierHeld = modifier;
+            FireBombPressed = bombPressed;
+            FireBombHeld = bombHeld;
+            FireBombReleased = bombReleased;
+            if (move.HasValue) Move = move.Value;
+        }
+
+        /// <summary>Hides Space / A from the modes for this frame (Shift + Space may still become the special chord).</summary>
+        public void SuppressJump()
+        {
+            JumpPressed = false;
+            JumpHeld = false;
+        }
+
+        /// <summary>Shuts the wheel button's state: a tapped-open wheel closes, a held button is ignored until released.</summary>
+        public void CancelWheel()
+        {
+            wheelToggled = false;
+            wheelPressConsumed = true;
+            WheelHasChoice = false;
+        }
+
         [Tooltip("A wheel press shorter than this (seconds) with no element chosen toggles the wheel open instead of closing it on release.")]
         public float wheelTapTime = 0.3f;
 
@@ -169,6 +230,42 @@ namespace MagicalLocomotion
 
             if (XRActive) ReadXR();
             else ReadDesktop();
+            BackPressed = XRActive ? xrDescend.WasPressedThisFrame()
+                : Keyboard.current != null && (Keyboard.current.escapeKey.wasPressedThisFrame
+                    || Keyboard.current.backspaceKey.wasPressedThisFrame || Keyboard.current.leftCtrlKey.wasPressedThisFrame);
+
+            if (UiMode)
+            {
+                if (!uiWasOn) uiVirtual = Vector2.zero;
+                if (XRActive) uiVirtual = Move;
+                else uiVirtual = Vector2.ClampMagnitude(uiVirtual + LookDelta * 0.1f, 1f);
+                UiPointer = uiVirtual;
+                Move = Vector2.zero;
+                LookDelta = Vector2.zero;
+                SnapTurn = 0f;
+                WheelHeld = false;
+                wheelToggled = false;        // the wheel button does nothing while a panel is open
+                wheelPressConsumed = true;
+                bombChord = false;
+                DirectSelect = -1;
+            }
+            uiWasOn = UiMode;
+
+            // Special move chord: Shift + Tab + Space (B + A + left stick click on Quest), all held at once.
+            var kbd = Keyboard.current;
+            SpecialTabHeld = XRActive ? xrStickL.IsPressed() : kbd != null && kbd.tabKey.isPressed;
+            bool chord = !UiMode && (XRActive
+                ? xrDescend.IsPressed() && xrJump.IsPressed() && xrStickL.IsPressed()
+                : kbd != null && (kbd.leftShiftKey.isPressed || kbd.rightShiftKey.isPressed) && kbd.tabKey.isPressed && kbd.spaceKey.isPressed);
+            SpecialPressed = chord && !specialPrev;
+            specialPrev = chord;
+            if (chord)
+            {
+                // The chord is the special move only: no jump, no bomb or river toggle from its keys.
+                JumpPressed = false;
+                JumpHeld = false;
+                bombChord = false;
+            }
 
             WheelOpened = WheelHeld && !wasWheel;
             WheelClosed = !WheelHeld && wasWheel;
@@ -209,6 +306,8 @@ namespace MagicalLocomotion
             if (!triggerLatched && trig > 0.55f) triggerLatched = true;
             else if (triggerLatched && trig < 0.3f) triggerLatched = false;
             CastHeld = triggerLatched && !WheelHeld;
+            WheelClickPressed = triggerLatched && !triggerPrev;
+            triggerPrev = triggerLatched;
 
             if (xrPrev.WasPressedThisFrame()) Cycle = -1;
             if (xrNext.WasPressedThisFrame()) Cycle = +1;
@@ -223,6 +322,7 @@ namespace MagicalLocomotion
         {
             var kb = Keyboard.current;
             var mouse = Mouse.current;
+            WheelClickPressed = false;
             if (kb == null || mouse == null) { Move = Vector2.zero; RiverSpeedAxis = 0f; CastHeld = false; BoostHeld = false; WheelHeld = WheelFromButton(false); return; }
 
             bool up = kb.upArrowKey.isPressed, down = kb.downArrowKey.isPressed;
@@ -246,7 +346,7 @@ namespace MagicalLocomotion
 
             // Cursor lock: click to capture, Esc to release.
             if (kb.escapeKey.wasPressedThisFrame) Cursor.lockState = CursorLockMode.None;
-            if (mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
+            if (mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked && !UiMode) // a panel uses the free cursor
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
@@ -276,6 +376,7 @@ namespace MagicalLocomotion
             }
 
             CastHeld = locked && !swallowClick && mouse.leftButton.isPressed && !WheelHeld;
+            WheelClickPressed = locked && !swallowClick && mouse.leftButton.wasPressedThisFrame;
             JumpPressed = !BoostKeysMode && kb.spaceKey.wasPressedThisFrame;
             JumpHeld = !BoostKeysMode && kb.spaceKey.isPressed;
             DescendHeld = kb.leftCtrlKey.isPressed || kb.fKey.isPressed;

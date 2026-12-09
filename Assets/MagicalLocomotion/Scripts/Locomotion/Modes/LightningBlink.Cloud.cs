@@ -25,6 +25,9 @@ namespace MagicalLocomotion
         float strikeSearchTimer, previewTimer;
 
         public override bool KeepsStateOnWrap => inClouds;
+        public override bool AdvancedStart => L.Input.FireBombPressed && !L.Wheel.IsOpen;
+        public override bool AdvancedBusy => inClouds;
+        public override bool AdvancedUsesTab => true;
 
         public override void Enter()
         {
@@ -54,7 +57,7 @@ namespace MagicalLocomotion
             bool tab = L.Input.FireBombPressed && !L.Wheel.IsOpen;
             if (!inClouds)
             {
-                if (tab) RiseToClouds();
+                if (tab && AllowAdvanced) RiseToClouds();
                 return inClouds;
             }
 

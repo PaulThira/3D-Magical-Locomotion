@@ -42,6 +42,8 @@ namespace MagicalLocomotion
 
         public bool Flying => flying;
         public override bool KeepsStateOnWrap => true; // keep flying (and super speed) across the world edge
+        public override bool AdvancedStart => L.Input.JumpPressed && !L.Wheel.IsOpen;
+        public override bool AdvancedBusy => flying;
         public bool SuperSpeed => superSpeed;
 
         public override void Enter() { flying = false; superSpeed = false; lastJumpPress = -10f; }
@@ -51,7 +53,7 @@ namespace MagicalLocomotion
         {
             if (L.CastPressed) { L.Staff.Pulse(); Fx.Burst(L.AimOrigin, Info, 30, 2f); }
 
-            if (L.Input.JumpPressed && !L.Wheel.IsOpen)
+            if (AllowAdvanced && L.Input.JumpPressed && !L.Wheel.IsOpen)
             {
                 bool doubleTap = Time.time - lastJumpPress <= DoubleTapWindow;
                 lastJumpPress = doubleTap ? -10f : Time.time; // a third tap starts a new double-tap
@@ -92,6 +94,7 @@ namespace MagicalLocomotion
                 // On the ground or falling: drift with reduced gravity, feather fall.
                 L.Steer(4.5f, L.Grounded ? 6f : 1.4f, dt);
                 L.ApplyGravity(Info.GravityScale, dt, FeatherFall);
+                if (!AllowAdvanced) L.TryJump(5f); // a spell's basic movement: Space jumps, flight belongs to the other element
             }
 
             L.Integrate(dt);

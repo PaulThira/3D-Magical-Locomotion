@@ -82,6 +82,8 @@ namespace MagicalLocomotion
             var hud = new GameObject("Element HUD").AddComponent<ElementHud>();
             hud.Init(rig, loco);
 
+            new GameObject("Spell Aura").AddComponent<SpellAura>().Init(rig, loco);
+
             BuildAmbientMotes(rig.Head);
             if (postProcessingDesktop || postProcessingXR) BuildVolume();
             gameObject.AddComponent<XRPostProcessingToggle>().Init(rig, postProcessingDesktop, postProcessingXR);

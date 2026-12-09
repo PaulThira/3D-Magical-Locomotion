@@ -32,9 +32,14 @@ namespace MagicalLocomotion
             if (edgeMarker != null) edgeMarker.gameObject.SetActive(false);
         }
 
+        public override bool AdvancedStart => !L.Wheel.IsOpen && (L.Input.JumpPressed || L.Input.FireBombPressed);
+        public override bool AdvancedBusy => aiming || dashing;
+        public override bool AdvancedUsesTab => true;
+
         void NuclearTick()
         {
             Vector3 feet = L.Rig.Feet;
+            if (!AllowAdvanced) { edgeMarker.gameObject.SetActive(false); return; }
             NuclearZone zone = L.Grounded ? NuclearZone.At(feet) : null;
 
             // Where the teleport would take you: a pillar of light on the edge you point at.

@@ -44,11 +44,19 @@ namespace MagicalLocomotion
 
         void OnChanged(MagicElement e)
         {
-            var info = ElementDatabase.Get(e);
+            var info = loco.CurrentInfo;
+            var spell = loco.ActiveSpell;
             if (emblem != null) Destroy(emblem);
-            emblem = ElementEmblem.Build(emblemHolder, info, 0.022f, 0.006f, alpha, 0.6f);
-            title.text = info.DisplayName + "  |  " + info.MovementName;
-            hint.text = info.CastHint;
+            emblem = spell != null
+                ? SpellEmblem.Build(emblemHolder, spell, 0.022f, 0.006f, alpha, 0.6f)
+                : ElementEmblem.Build(emblemHolder, info, 0.022f, 0.006f, alpha, 0.6f);
+            title.text = spell != null
+                ? spell.Name + "  |  " + spell.MovesText
+                : info.DisplayName + "  |  " + info.MovementName;
+            hint.text = spell == null ? info.CastHint
+                : info.CastHint + "\n" + (rig.XRActive
+                    ? "Wheel: grip, then X: elements   Y: spell book"
+                    : "Wheel: " + (loco.Input.TabIsFireBomb ? "Shift + Tab" : "Tab") + ", then Q: elements   E: spell book");
             highlight = 1f;
         }
 

@@ -81,6 +81,8 @@ namespace MagicalLocomotion
         Vector3 buryFloor;
 
         public override bool CanExit => buryTimer <= 0f;
+        public override bool AdvancedStart => !L.Grounded && L.Input.ModifierHeld && L.Input.JumpHeld && !L.Wheel.IsOpen;
+        public override bool AdvancedBusy => meteor || buryTimer > 0f;
 
         protected override void OnSetup()
         {
@@ -129,7 +131,7 @@ namespace MagicalLocomotion
             else
             {
                 airPeak = Mathf.Max(airPeak, feetY);
-                if (!meteor && !charging && L.Input.ModifierHeld && L.Input.JumpHeld)
+                if (AllowAdvanced && !meteor && !charging && L.Input.ModifierHeld && L.Input.JumpHeld)
                 {
                     meteor = true;
                     Fx.Burst(L.Rig.BodyCenter, Info, 40, 3f, true, 0.12f);

@@ -56,6 +56,12 @@ namespace MagicalLocomotion
         public static float BombMaxScale = 4f;
 
         bool bombCharging;
+        float bombBlastTime = -10f;
+
+        public override bool AdvancedStart => L.Input.FireBombPressed && !L.Wheel.IsOpen && Time.time >= bombReadyTime;
+        // Charging, and the flight up after the blast (until you land again).
+        public override bool AdvancedBusy => bombCharging || Time.time - bombBlastTime < 0.5f || (Time.time - bombBlastTime < 10f && !L.Grounded);
+        public override bool AdvancedUsesTab => true;
         float bombCharge;
         float bombFxTimer;
         Light chargeLight;
@@ -218,7 +224,7 @@ namespace MagicalLocomotion
             var input = L.Input;
             if (!bombCharging)
             {
-                if (input.FireBombPressed && Time.time >= bombReadyTime)
+                if (AllowAdvanced && input.FireBombPressed && Time.time >= bombReadyTime)
                 {
                     bombCharging = true;
                     bombCharge = 0f;
@@ -274,6 +280,7 @@ namespace MagicalLocomotion
         void FireBombBlast(float flameScale)
         {
             bombReadyTime = Time.time + BombCooldown;
+            bombBlastTime = Time.time;
             if (blasting) EndBlast();
             waitForCastRelease = L.CastHeld;
 

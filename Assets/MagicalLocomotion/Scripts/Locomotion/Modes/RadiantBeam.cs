@@ -84,6 +84,7 @@ namespace MagicalLocomotion
 
             // Like BaseStride, but Space (A) does not jump: it aims the prism dash.
             L.Steer(4.2f, L.Grounded ? 12f : 12f * 0.35f, dt);
+            if (!AllowAdvanced) L.TryJump(5f); // a spell's basic movement: Space jumps, the prism belongs to the other element
             L.ApplyGravity(Info.GravityScale, dt);
             L.Integrate(dt);
 

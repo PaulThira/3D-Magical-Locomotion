@@ -64,7 +64,7 @@ namespace MagicalLocomotion
         {
             if (dashing) { DashTick(dt); return true; }
 
-            if (!aiming && L.Input.JumpPressed && !L.Wheel.IsOpen && !beaming)
+            if (!aiming && AllowAdvanced && L.Input.JumpPressed && !L.Wheel.IsOpen && !beaming)
             {
                 aiming = true;
                 aimTime = 0f;

@@ -67,8 +67,10 @@ namespace MagicalLocomotion
             public void Petal(Material mat, Vector3 pos, Vector3 size, Quaternion rot)
                 => Add(PetalMesh, mat, pos, rot, size);
 
+            // Note: Quaternion's == compares by dot product, so `rot == default` is false for the
+            // zero quaternion; check the components instead.
             public void Sphere(Material mat, Vector3 pos, Vector3 size, Quaternion rot = default)
-                => Add(LowSphere, mat, pos, rot == default ? Quaternion.identity : rot, size);
+                => Add(LowSphere, mat, pos, rot.x == 0f && rot.y == 0f && rot.z == 0f && rot.w == 0f ? Quaternion.identity : rot, size);
 
             /// <summary>A stalk from a to b.</summary>
             public void Stalk(Material mat, Vector3 a, Vector3 b, float thickness)
