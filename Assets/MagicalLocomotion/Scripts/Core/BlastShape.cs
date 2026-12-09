@@ -383,7 +383,7 @@ namespace MagicalLocomotion
     /// </summary>
     public class BlastShape : MonoBehaviour
     {
-        const int MaxFree = 6;
+        const int MaxFree = 4;      // shapes still rolling on / fading at once (older ones go at once)
         const float RollSeconds = 2.5f, ShrinkSeconds = 0.8f;
         static readonly List<BlastShape> free = new List<BlastShape>();
 
@@ -393,7 +393,7 @@ namespace MagicalLocomotion
         Material mat;
         bool released;
         Vector3 velocity;
-        float age, scale;
+        float age, scale, hold = RollSeconds;
 
         /// <summary>A shape object; with a <paramref name="gradient"/> texture it is coloured bottom to top by it.</summary>
         public static BlastShape Create(Mesh mesh, Color color, Texture gradient = null)
@@ -405,7 +405,8 @@ namespace MagicalLocomotion
             s.mat = MagicMaterials.Lit(gradient != null ? Color.white : color, 0.6f);
             if (gradient != null) SpellColours.UseGradient(s.mat, gradient);
             r.sharedMaterial = s.mat;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            // No real-time shadow: a big shape doubles its cost in the shadow pass (worst on Quest).
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             go.transform.localScale = Vector3.zero;
             return s;
         }
@@ -418,10 +419,11 @@ namespace MagicalLocomotion
             transform.localScale = Vector3.one * size;
         }
 
-        /// <summary>You let go: the shape rushes on by itself.</summary>
-        public void Release(Vector3 v)
+        /// <summary>You let go: the shape rushes on by itself for <paramref name="holdSeconds"/>, then shrinks away.</summary>
+        public void Release(Vector3 v, float holdSeconds = RollSeconds)
         {
             released = true;
+            hold = holdSeconds;
             velocity = new Vector3(v.x, 0f, v.z);
             age = 0f;
             free.Add(this);
@@ -439,9 +441,9 @@ namespace MagicalLocomotion
             age += dt;
             transform.position += velocity * dt;
             velocity *= Mathf.Exp(-0.6f * dt);
-            if (age > RollSeconds)
+            if (age > hold)
             {
-                float k = 1f - Mathf.Clamp01((age - RollSeconds) / ShrinkSeconds);
+                float k = 1f - Mathf.Clamp01((age - hold) / ShrinkSeconds);
                 transform.localScale = Vector3.one * scale * MagicBuild.Smooth01(k);
                 if (k <= 0f) Destroy(gameObject);
             }

@@ -105,9 +105,9 @@ Drawing works like a 3D sketching app (`SpellSketch.cs`): you draw on a **plane 
 ### The BLAST shape (ride your own shape)
 
 The **BLAST** tab (key 4) is a small 3D shape editor in the style of Gravity Sketch (`SpellCreator.Blast.cs`). It
-shows you (1.8 m tall) on a 2 m grid with a gold arrow where you ride. **Once a spell has a blast shape, its trigger
-move becomes Blast Ride** (`BlastRide`): it replaces the first element's basic move and plays like Water's wave, with
-your shape instead of water. Hold the trigger and the shape rises under you and surges forward where you look (A / D
+shows you (1.8 m tall) on a 2 m grid with a gold arrow where you ride. **Once a spell has a blast shape, V (right thumbstick click)
+rides it: Blast Ride** (`BlastRide`), with all the spell's elements merged; Click stays the basic move. It plays like Water's wave, with
+your shape instead of water. Hold V and the shape rises under you and surges forward where you look (A / D
 slide sideways); it slowly grows and surges while you ride; let go and you glide off while the shape rushes on and
 shrinks away (`BlastShape`). You always stand **on top of the shape**: above the figure if the shape is under it, otherwise on top of its middle. A gold disc in the editor shows the spot.
 Bigger shapes go faster, and the spell's speed adds to it. Without a blast shape nothing changes.
@@ -126,8 +126,8 @@ Bigger shapes go faster, and the spell's speed adds to it. Without a blast shape
 
 Under the stroke tools, the **LOOK** tab has a **3D SHAPE** row: **None**, **Sphere**, **Capsule**, **Tube**, **Disc** or
 **Cube**. The shape appears around the figure as part of the spell's look, at its riding size, and **Smaller /
-Bigger** makes it 0.5×–2.5× (bigger is faster). Each shape has its own way of moving you on the trigger
-(`VehicleRide`): it replaces the first element's basic move, and also the blast wave ride. The spell book marks the
+Bigger** makes it 0.5×–2.5× (bigger is faster). Each shape has its own way of moving you on **V** (right thumbstick click)
+(`VehicleRide`), with **every element of the spell merged** into it (their movement stats added, their colours mixed, a burst of each element as it starts; `ShapeRideSpecial`); it also takes over V from the blast wave ride. Click (the trigger) is always the first element's basic move. This works in two-element spells too. The spell book marks the
 spell with `&sphere`, `&capsule`, `&tube`, `&disc` or `&cube`. The six buttons sit in two rows of three. In the game the shapes are glowing cages, so you can see them
 from inside, and every shape you ride (these and the blast shape) is coloured with **all the spell's element colours** as a
 gradient, first element to last: bottom to top on solid shapes, along the lines of the cages (a tube runs through the
@@ -135,11 +135,11 @@ colours from its mouth to its end).
 
 | Shape | Move | How it moves you |
 |---|---|---|
-| Sphere | Rolling Orb | Hold the trigger: roll inside a ball where you look (or where the stick points). It keeps its momentum, speeds up downhill and bounces off walls; Space / A hops. |
-| Capsule | Sky Pod | Hold the trigger: lift off and fly where you look. Stick forward / back = faster / hover, sideways = strafe, Space / Ctrl (A / B) = climb / sink. Let go and you drop out with your speed. |
-| Tube | Tunnel Dash | Press the trigger: a tube shoots out where you look (up to 60° up or down, stopping short of walls) and pulls you through it at speed. Keep holding to chain the next tube. |
-| Disc | Hover Disc | Hold the trigger: skim on a disc half a metre above the ground, drifting round corners as you look. Stick forward / back = boost / brake, Space / A hops. |
-| Cube | Lift Box | Hold the trigger: a box lifts you straight up. Looking level rises gently, looking up rises fast, looking down sinks; Space / Ctrl (A / B) also rise / sink, and the stick drifts it sideways. It stops 60 m above the ground (times its size). Let go and the box stops and its floor stays solid for about 3 s, so you can step off onto a ledge or roof before it fades. |
+| Sphere | Rolling Orb | Hold V: roll inside a ball where you look (or where the stick points). It keeps its momentum, speeds up downhill and bounces off walls; Space / A hops. |
+| Capsule | Sky Pod | Hold V: lift off and fly where you look. Stick forward / back = faster / hover, sideways = strafe, Space / Ctrl (A / B) = climb / sink. Let go and you drop out with your speed. |
+| Tube | Tunnel Dash | Press V: a tube shoots out where you look (up to 60° up or down, stopping short of walls) and pulls you through it at speed. Keep holding to chain the next tube. |
+| Disc | Hover Disc | Hold V: skim on a disc half a metre above the ground, drifting round corners as you look. Stick forward / back = boost / brake, Space / A hops. |
+| Cube | Lift Box | Hold V: a box lifts you straight up. Looking level rises gently, looking up rises fast, looking down sinks; Space / Ctrl (A / B) also rise / sink, and the stick drifts it sideways. It stops 60 m above the ground (times its size). Let go and the box stops and its floor stays solid for about 3 s, so you can step off onto a ledge or roof before it fades. |
 
 | | Meta Quest Touch | Desktop |
 |---|---|---|
@@ -232,7 +232,7 @@ again, and **Random** gives four elements while merging. E.g. Steam (Water + Fir
 | ADVANCED | 2nd (first combo) | **Z** | left trigger | its advanced move |
 | SPECIAL 1 | 3rd (merged combo) | **X** | right grip | its advanced move |
 | SPECIAL 2 | 4th (merged combo) | **C** | left thumbstick click | its advanced move |
-| | special | **V** (or Shift + Tab + Space) | right thumbstick click (or B + A + left stick click) | the 3rd element's advanced move, then the 4th's as the finisher |
+| | special | **V** (or Shift + Tab + Space) | right thumbstick click (or B + A + left stick click) | the 3rd element's advanced move, then the 4th's as the finisher. **With a 3D shape or a blast shape, V rides the shape with all four elements merged instead**, and the special is on Shift + Tab + Space only |
 
 Each button plays that element's advanced move for you (it presses the move's own buttons, like the special does;
 the stick still steers) and hands back to the basic move when it is done. The elements' own advanced buttons

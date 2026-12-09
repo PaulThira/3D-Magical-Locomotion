@@ -157,12 +157,19 @@ namespace MagicalLocomotion
             }
             if (special != null) return; // the special move has the controls until it ends
 
-            // A four-element spell's fixed buttons: Z / X / C for elements 2 / 3 / 4, V for the special
-            // (Quest: left trigger / right grip / left stick click, right stick click).
-            if (ActiveSpell != null && ActiveSpell.IsQuad && !Wheel.IsOpen)
+            // V (right stick click): ride the spell's 3D shape with all its elements merged, in any spell
+            // that has one. A four-element spell without a shape plays its special on V instead.
+            if (ActiveSpell != null && !Wheel.IsOpen && Input.SpecialKeyPressed)
             {
-                if (Input.SpecialKeyPressed) { StartSpecial(); return; }
-                if (Input.SlotPressed >= 1) { StartSlotMove(Input.SlotPressed); return; }
+                if (ActiveSpell.HasShapeRide) { StartShapeRide(); return; }
+                if (ActiveSpell.IsQuad) { StartSpecial(); return; }
+            }
+            // A four-element spell's fixed buttons: Z / X / C for elements 2 / 3 / 4
+            // (Quest: left trigger / right grip / left stick click).
+            if (ActiveSpell != null && ActiveSpell.IsQuad && !Wheel.IsOpen && Input.SlotPressed >= 1)
+            {
+                StartSlotMove(Input.SlotPressed);
+                return;
             }
 
             if (Input.WheelOpened) Wheel.Open((int)Current, SpellBook.IndexOf(ActiveSpell));
@@ -279,20 +286,12 @@ namespace MagicalLocomotion
             {
                 // A spell runs two modes: the first element's for its basic movement (the trigger cast,
                 // its own advanced moves switched off) and the second element's for its advanced moves.
-                // A spell with a VEHICLE (ball, pod, tunnel, board) or else a BLAST shape rides it on the trigger
-                // instead of the first element's basic move.
+                // A 3D shape (sphere, capsule, tube, disc, cube) or else a BLAST shape is ridden with V
+                // (right stick click), all the spell's elements merged: see ShapeRideSpecial.
                 var sketch = spell.Sketch;
-                if (sketch != null && sketch.HasVehicle)
-                {
-                    vehicleRide.Configure(spell, sketch);
-                    basicMode = vehicleRide;
-                }
-                else if (sketch != null && sketch.HasBlast)
-                {
-                    blastRide.Configure(spell, sketch);
-                    basicMode = blastRide;
-                }
-                else basicMode = modes[(int)spell.A];
+                if (sketch != null && sketch.HasVehicle) vehicleRide.Configure(spell, sketch);
+                else if (sketch != null && sketch.HasBlast) blastRide.Configure(spell, sketch);
+                basicMode = modes[(int)spell.A];
                 advancedMode = modes[(int)spell.B];
                 spellInfo = spell.BuildInfo(spell.A);
                 basicMode.UseInfo(spellInfo);
@@ -350,6 +349,21 @@ namespace MagicalLocomotion
             special = ComboSpecials.SingleMove(e);
             special.Begin(this, s);
         }
+
+        /// <summary>V: the spell's 3D shape (or BLAST shape), ridden with all its elements merged.</summary>
+        void StartShapeRide()
+        {
+            if (special != null || DenySwitch()) return;
+            var s = ActiveSpell;
+            ElementLocomotion ride = s.Sketch.HasVehicle ? (ElementLocomotion)vehicleRide : blastRide;
+            active.Exit();
+            castMasked = true; // the trigger's basic move waits until the ride is over
+            special = new ShapeRideSpecial(ride);
+            special.Begin(this, s);
+        }
+
+        /// <summary>V (right stick click) held: what the shape rides use in place of the trigger.</summary>
+        public bool ShapeHeld => Input.SpecialKeyHeld && !Wheel.IsOpen;
 
         /// <summary>Tab belongs to the advanced element's move (so the wheel is Shift + Tab), never in a four-element spell.</summary>
         bool TabForAdvanced => advancedMode != null && advancedMode.AllowAdvanced && advancedMode.AdvancedUsesTab;

@@ -99,15 +99,22 @@ namespace MagicalLocomotion
 
         /// <summary>A BLAST shape was built for this spell: the trigger rides it instead of the first element's basic move.</summary>
         public bool HasBlast => Sketch != null && Sketch.HasBlast;
-        /// <summary>A vehicle or a blast shape replaces the first element's basic move on the trigger.</summary>
-        public bool ReplacesTrigger => Sketch != null && Sketch.ReplacesTrigger;
-        /// <summary>The trigger move's name: the first element's basic move, a vehicle, or Blast Ride.</summary>
-        public string BasicName => ReplacesTrigger ? Sketch.TriggerName : ElementMoves.Basic(A);
-        public string BasicHow => ReplacesTrigger ? Sketch.TriggerHow : ElementMoves.BasicHow(A);
+        /// <summary>A 3D shape or a BLAST shape was made for this spell: V rides it, every element merged.</summary>
+        public bool HasShapeRide => Sketch != null && Sketch.ReplacesTrigger;
+        /// <summary>The shape ride's name (a vehicle, or Blast Ride), "" without one.</summary>
+        public string ShapeRideName => HasShapeRide ? Sketch.TriggerName : "";
+        /// <summary>The trigger (Click) is always the first element's basic move.</summary>
+        public string BasicName => ElementMoves.Basic(A);
+        public string BasicHow => ElementMoves.BasicHow(A);
+
+        /// <summary>V's line in the how-to: the shape ride, all elements merged.</summary>
+        public string ShapeRideText => "SHAPE  " + QuadSpecialKey + ": " + ShapeRideName + ", " + (IsQuad ? "all four" : "both")
+            + " elements merged - " + Sketch.TriggerHow;
 
         /// <summary>"Blaze Blast (Fire)  +  River Form (Water)".</summary>
         public string MovesText => BasicName + " (" + BasicInfo.DisplayName + ")  +  " + ElementMoves.Advanced(B) + " (" + AdvancedInfo.DisplayName + ")"
-            + (IsQuad ? "  |  special: " + ComboSpecials.NameFor(this) : "");
+            + (IsQuad ? "  |  special: " + ComboSpecials.NameFor(this) : "")
+            + (HasShapeRide ? "  |  V: " + ShapeRideName : "");
 
         /// <summary>
         /// A four-element spell's fixed buttons, one per element (desktop, then Quest): the trigger for
@@ -125,7 +132,8 @@ namespace MagicalLocomotion
         public string HowText => IsQuad ? QuadHowText
             : "BASIC  " + BasicName + ": " + BasicHow
             + "\nADVANCED  " + ElementMoves.Advanced(B) + ": " + ElementMoves.AdvancedHow(B)
-            + "\n" + SpecialText;
+            + "\n" + SpecialText
+            + (HasShapeRide ? "\n" + ShapeRideText : "");
 
         /// <summary>A four-element spell: one fixed button per element, the same in every spell.</summary>
         string QuadHowText
@@ -137,13 +145,15 @@ namespace MagicalLocomotion
                 for (int i = 1; i < 4; i++)
                     sb.Append(QuadKeys[i]).Append(": ").Append(ElementMoves.Advanced(ElementAt(i)))
                       .Append(" (").Append(ElementDatabase.Get(ElementAt(i)).DisplayName).Append(")").Append(i < 3 ? "   " : "\n");
-                return sb.Append(SpecialText).ToString();
+                sb.Append(SpecialText);
+                if (HasShapeRide) sb.Append('\n').Append(ShapeRideText);
+                return sb.ToString();
             }
         }
 
         /// <summary>The combo's special move and its chord (a four-element spell also has its own key).</summary>
         public string SpecialText => "SPECIAL  " + ComboSpecials.NameFor(this) + ": "
-            + (IsQuad ? QuadSpecialKey + " or " : "") + "Shift + Tab + Space (B + A + click the left stick)"
+            + (IsQuad && !HasShapeRide ? QuadSpecialKey + " or " : "") + "Shift + Tab + Space (B + A + click the left stick)"
             + (Sketch != null && Sketch.HasPath ? " - flies your drawn path, then " + ElementMoves.Advanced(SpecialSecond)
                 : IsQuad ? " - " + ElementDatabase.Get(C.Value).DisplayName + " and " + ElementDatabase.Get(D.Value).DisplayName + "'s advanced moves in a row"
                 : " - both advanced moves in a row")
@@ -194,6 +204,20 @@ namespace MagicalLocomotion
             info.Acceleration = st.Acceleration;
             info.AirControl = st.AirControl;
             info.Friction = st.Friction;
+            return info;
+        }
+
+        /// <summary>
+        /// The info a 3D shape (or BLAST shape) ride runs with on V: every element of the spell merged:
+        /// their movement components added up and their colours mixed.
+        /// </summary>
+        public ElementInfo ShapeInfo()
+        {
+            var info = SpecialInfo(A);
+            info.MovementName = ShapeRideName;
+            info.Color = Color;
+            info.GlowColor = GlowColor;
+            info.AdditiveFx = true;
             return info;
         }
 

@@ -76,6 +76,25 @@ namespace MagicalLocomotion
 
         protected void Haptic(float amplitude, float duration, bool right = true) => L.Input.Haptic(right, amplitude, duration);
 
+        static readonly RaycastHit[] groundHits = new RaycastHit[16];
+
+        /// <summary>
+        /// Height of the highest ground below <paramref name="p"/> (ignoring the player), or
+        /// <paramref name="fallback"/> if there is none. Does not allocate, so it is fine every frame.
+        /// </summary>
+        protected float ProbeGround(Vector3 p, float fallback, float distance)
+        {
+            int n = Physics.RaycastNonAlloc(p + Vector3.up * 0.5f, Vector3.down, groundHits, distance,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float best = float.NegativeInfinity;
+            for (int i = 0; i < n; i++)
+            {
+                if (groundHits[i].collider.transform.IsChildOf(L.transform)) continue;
+                if (groundHits[i].point.y > best) best = groundHits[i].point.y;
+            }
+            return float.IsNegativeInfinity(best) ? fallback : best;
+        }
+
         protected Vector3 Flat(Vector3 v)
         {
             v.y = 0f;

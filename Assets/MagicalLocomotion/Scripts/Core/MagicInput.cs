@@ -140,6 +140,8 @@ namespace MagicalLocomotion
         public int SlotPressed { get; private set; } = -1;
         /// <summary>Four-element spells: the fixed special button (desktop V, Quest right thumbstick click).</summary>
         public bool SpecialKeyPressed { get; private set; }
+        /// <summary>V (right stick click) held down: rides a spell's 3D shape while held.</summary>
+        public bool SpecialKeyHeld { get; private set; }
         bool leftTriggerLatched, rightGripLatched;
 
         /// <summary>The right thumbstick as it is, also in a panel (Quest only; zero on desktop).</summary>
@@ -244,6 +246,7 @@ namespace MagicalLocomotion
             bombChord = false;
             SlotPressed = -1;
             SpecialKeyPressed = false;
+            SpecialKeyHeld = false;
 
             if (XRActive) ReadXR();
             else ReadDesktop();
@@ -267,6 +270,7 @@ namespace MagicalLocomotion
                 DirectSelect = -1;
                 SlotPressed = -1;
                 SpecialKeyPressed = false;
+                SpecialKeyHeld = false;
             }
             uiWasOn = UiMode;
 
@@ -286,6 +290,7 @@ namespace MagicalLocomotion
                 bombChord = false;
                 SlotPressed = -1;            // the left stick click finishing the chord is not element 4's button
                 SpecialKeyPressed = false;
+                SpecialKeyHeld = false;
             }
 
             WheelOpened = WheelHeld && !wasWheel;
@@ -348,7 +353,8 @@ namespace MagicalLocomotion
             if (leftTriggerLatched && !ltWas) SlotPressed = 1;
             else if (rightGripLatched && !rgWas) SlotPressed = 2;
             else if (xrStickL.WasPressedThisFrame()) SlotPressed = 3;
-            SpecialKeyPressed = xrStickR.WasPressedThisFrame();
+            SpecialKeyPressed = xrStickR.WasPressedThisFrame() && !xrStickL.IsPressed(); // not the both-sticks chord
+            SpecialKeyHeld = xrStickR.IsPressed() && !xrStickL.IsPressed(); // both sticks = the bomb chord
         }
 
         void ReadDesktop()
@@ -422,6 +428,7 @@ namespace MagicalLocomotion
             else if (kb.xKey.wasPressedThisFrame) SlotPressed = 2;
             else if (kb.cKey.wasPressedThisFrame) SlotPressed = 3;
             SpecialKeyPressed = kb.vKey.wasPressedThisFrame;
+            SpecialKeyHeld = kb.vKey.isPressed;
 
             Key[] keys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8 };
             for (int i = 0; i < keys.Length; i++)

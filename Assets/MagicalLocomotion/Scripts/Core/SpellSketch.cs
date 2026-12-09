@@ -90,12 +90,12 @@ namespace MagicalLocomotion
         public static readonly string[] VehicleMoves = { "Blast Ride", "Rolling Orb", "Sky Pod", "Tunnel Dash", "Hover Disc", "Lift Box" };
         public static readonly string[] VehicleHow =
         {
-            "hold the trigger to ride your blast shape like a wave (look to steer), let go to glide off",
-            "hold the trigger to roll inside a ball where you look: it speeds up downhill and bounces off walls, Space hops",
-            "hold the trigger to fly a pod where you look, Space / Ctrl to climb and sink, let go to drop out",
-            "press the trigger: a tube shoots out where you look and pulls you through it, hold to chain the next one",
-            "hold the trigger to skim on a hover disc above the ground, drifting round corners, Space to hop",
-            "hold the trigger: a box lifts you straight up, look up / down (or Space / Ctrl) to rise / sink, let go and its floor holds you a moment so you can step off",
+            "hold V to ride your blast shape like a wave (look to steer), let go to glide off",
+            "hold V to roll inside a ball where you look: it speeds up downhill and bounces off walls, Space hops",
+            "hold V to fly a pod where you look, Space / Ctrl to climb and sink, let go to drop out",
+            "press V: a tube shoots out where you look and pulls you through it, hold to chain the next one",
+            "hold V to skim on a hover disc above the ground, drifting round corners, Space to hop",
+            "hold V: a box lifts you straight up, look up / down (or Space / Ctrl) to rise / sink, let go and its floor holds you a moment so you can step off",
         };
 
         public bool HasVehicle => Vehicle > NoVehicle && Vehicle < VehicleLabels.Length;
