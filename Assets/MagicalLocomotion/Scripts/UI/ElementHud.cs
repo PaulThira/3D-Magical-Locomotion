@@ -79,7 +79,7 @@ namespace MagicalLocomotion
 
             float s = (rig.XRActive ? 1f : 0.9f) * (1f + 0.15f * highlight);
             transform.localScale = Vector3.one * s;
-            bool show = !loco.Wheel.IsOpen;
+            bool show = !loco.Wheel.IsOpen && !loco.Frozen; // hidden behind the wheel and while the Spell Creator is open
             if (title.gameObject.activeSelf != show)
             {
                 title.gameObject.SetActive(show);

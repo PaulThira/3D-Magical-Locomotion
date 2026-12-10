@@ -87,7 +87,7 @@ namespace MagicalLocomotion
         /// <summary>The LOOK tab's 3D SHAPE buttons (None = no shape: the trigger is the basic move, or the blast ride).</summary>
         public static readonly string[] VehicleLabels = { "None", "Sphere", "Capsule", "Tube", "Disc", "Cube" };
         public static readonly string[] VehicleShapes = { "your blast shape", "a sphere", "a capsule", "a tube", "a disc", "a cube" };
-        public static readonly string[] VehicleMoves = { "Blast Ride", "Rolling Orb", "Sky Pod", "Tunnel Dash", "Hover Disc", "Lift Box" };
+        public static readonly string[] VehicleMoves = { "Blast Ride", "Rolling Orb", "Sky Pod", "Tunnel Dash", "Hover Disc", "Cube Launch" };
         public static readonly string[] VehicleHow =
         {
             "hold V to ride your blast shape like a wave (look to steer), let go to glide off",
@@ -95,7 +95,7 @@ namespace MagicalLocomotion
             "hold V to fly a pod where you look, Space / Ctrl to climb and sink, let go to drop out",
             "press V: a tube shoots out where you look and pulls you through it, hold to chain the next one",
             "hold V to skim on a hover disc above the ground, drifting round corners, Space to hop",
-            "hold V: a box lifts you straight up, look up / down (or Space / Ctrl) to rise / sink, let go and its floor holds you a moment so you can step off",
+            "hold V: a cube under your feet launches you into the air with a shockwave in your colours; steer with the stick, land still holding V to launch again",
         };
 
         public bool HasVehicle => Vehicle > NoVehicle && Vehicle < VehicleLabels.Length;

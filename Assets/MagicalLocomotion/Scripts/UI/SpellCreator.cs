@@ -1030,7 +1030,7 @@ namespace MagicalLocomotion
                 spellName.color = Color.Lerp(spell.Color, MagicPalette.Plum, 0.55f);
                 recipe.text = Wrap(spell.Recipe, 46);
                 moves.text = Wrap(LiveBasicName(spell.A) + " + " + ElementMoves.Advanced(spell.B)
-                    + (spell.IsQuad ? "  |  special: " + ComboSpecials.NameFor(spell) : "")
+                    // (the special is on the HOW card)
                     + (sketch.ReplacesTrigger ? "  |  V: " + sketch.TriggerName : ""), 46);
                 statsBody.text = spell.StatsText();
                 if (spell.IsQuad)
@@ -1113,7 +1113,8 @@ namespace MagicalLocomotion
                 var s = SpellBook.Get(i);
                 if (s == null) continue;
                 var sk = s.Sketch;
-                bookRows[i].Label.text = s.Name + "   " + s.Recipe + (sk != null && sk.HasPath ? "   ~path" : "") + (sk != null && sk.HasLook ? "   *look" : "") + (sk != null && sk.HasVehicle ? "   &" + SpellSketch.VehicleLabels[sk.Vehicle].ToLowerInvariant() : sk != null && sk.HasBlast ? "   #blast" : "");
+                // Name and tags only (the recipe is on the card once the spell is picked): long rows ran off the panel.
+                bookRows[i].Label.text = s.Name + (sk != null && sk.HasPath ? "   ~path" : "") + (sk != null && sk.HasLook ? "   *look" : "") + (sk != null && sk.HasVehicle ? "   &" + SpellSketch.VehicleLabels[sk.Vehicle].ToLowerInvariant() : sk != null && sk.HasBlast ? "   #blast" : "");
                 bookRows[i].Base = Color.Lerp(s.Color, Color.white, 0.55f);
             }
         }

@@ -33,6 +33,7 @@ namespace MagicalLocomotion
         GameObject lookShapeGroup;
         GameObject vehiclePreview;
         Material vehicleMat;
+        Texture2D previewGradient;
         Material blastMat, blastSelMat;
         readonly List<GameObject> blastObjects = new List<GameObject>();
         readonly List<Mesh> blastOwnedMeshes = new List<Mesh>();
@@ -404,7 +405,13 @@ namespace MagicalLocomotion
             var colourEl = slots[0];
             Color c = colourEl != null ? Color.Lerp(ElementDatabase.Get(colourEl.Value).Color, Color.white, 0.15f) : MagicPalette.SkyBlue;
             MagicMaterials.SetColor(blastMat, c);
-            MagicMaterials.SetColor(vehicleMat, new Color(c.r, c.g, c.b, 0.3f));
+            // The 3D shape preview: every picked element's colour as a gradient, as solid as in the game.
+            var picked = new System.Collections.Generic.List<Color>();
+            foreach (var e in slots) if (e != null) picked.Add(ElementDatabase.Get(e.Value).Color);
+            if (picked.Count == 0) picked.Add(c);
+            previewGradient = SpellColours.Texture(picked.ToArray(), previewGradient);
+            MagicMaterials.SetColor(vehicleMat, new Color(1f, 1f, 1f, VehicleRide.ShellAlpha));
+            SpellColours.UseGradient(vehicleMat, previewGradient);
             RebuildVehiclePreview(); // undo, redo and loading a spell change the vehicle too
 
             for (int i = 0; i < sketch.Blast.Count; i++)
@@ -529,7 +536,7 @@ namespace MagicalLocomotion
                     break;
                 case SpellSketch.Tunnel:
                     // The first stretch of the tube, from your body toward where you look.
-                    PreviewPart(PrimitiveType.Cylinder, t, new Vector3(0f, 0.9f, 3f * s), new Vector3(2.8f * s, 3f * s, 2.8f * s), Quaternion.Euler(90f, 0f, 0f));
+                    PreviewPart(PrimitiveType.Cylinder, t, new Vector3(0f, 0.9f, 1.2f * s), new Vector3(2.8f * s, 1.2f * s, 2.8f * s), Quaternion.Euler(90f, 0f, 0f)); // short, so it stays in the stage
                     break;
                 case SpellSketch.Lift:
                     PreviewPart(PrimitiveType.Cube, t, new Vector3(0f, 1.1f * s, 0f), new Vector3(1.8f * s, 2.2f * s, 1.8f * s), Quaternion.identity);

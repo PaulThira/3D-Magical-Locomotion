@@ -127,7 +127,7 @@ Bigger shapes go faster, and the spell's speed adds to it. Without a blast shape
 Under the stroke tools, the **LOOK** tab has a **3D SHAPE** row: **None**, **Sphere**, **Capsule**, **Tube**, **Disc** or
 **Cube**. The shape appears around the figure as part of the spell's look, at its riding size, and **Smaller /
 Bigger** makes it 0.5×–2.5× (bigger is faster). Each shape has its own way of moving you on **V** (right thumbstick click)
-(`VehicleRide`), with **every element of the spell merged** into it (their movement stats added, their colours mixed, a burst of each element as it starts; `ShapeRideSpecial`); it also takes over V from the blast wave ride. Click (the trigger) is always the first element's basic move. This works in two-element spells too. The spell book marks the
+(`VehicleRide`), with **every element of the spell merged** into it (each movement stat taken from one element, see below, their colours mixed, a burst of each element as it starts; `ShapeRideSpecial`); it also takes over V from the blast wave ride. Click (the trigger) is always the first element's basic move. This works in two-element spells too. The spell book marks the
 spell with `&sphere`, `&capsule`, `&tube`, `&disc` or `&cube`. The six buttons sit in two rows of three. In the game the shapes are glowing cages, so you can see them
 from inside, and every shape you ride (these and the blast shape) is coloured with **all the spell's element colours** as a
 gradient, first element to last: bottom to top on solid shapes, along the lines of the cages (a tube runs through the
@@ -139,31 +139,62 @@ colours from its mouth to its end).
 | Capsule | Sky Pod | Hold V: lift off and fly where you look. Stick forward / back = faster / hover, sideways = strafe, Space / Ctrl (A / B) = climb / sink. Let go and you drop out with your speed. |
 | Tube | Tunnel Dash | Press V: a tube shoots out where you look (up to 60° up or down, stopping short of walls) and pulls you through it at speed. Keep holding to chain the next tube. |
 | Disc | Hover Disc | Hold V: skim on a disc half a metre above the ground, drifting round corners as you look. Stick forward / back = boost / brake, Space / A hops. |
-| Cube | Lift Box | Hold V: a box lifts you straight up. Looking level rises gently, looking up rises fast, looking down sinks; Space / Ctrl (A / B) also rise / sink, and the stick drifts it sideways. It stops 60 m above the ground (times its size). Let go and the box stops and its floor stays solid for about 3 s, so you can step off onto a ledge or roof before it fades. |
+| Cube | Cube Launch | Hold V: a cube appears under your feet and launches you into the air, with a ring shockwave racing out along the ground below you in all the spell's element colours (0.85 opacity, fading as it spreads to 7 m). The slot stats shape the jump: speed = launch power, acceleration = how quickly the push builds (a sharp kick or a longer shove), gravity = your arc and hang time (the launch is evened out so the peak stays about 20-30 m), steadiness = sway in the air. Steer with the stick in the air; land still holding V and the next cube launches you again. Let go for the finisher. |
 
 **How the elements share a shape ride (V).** Every element of the spell gets one job in the ride, by its slot
 (`ShapeElements`, `ShapeRideSpecial`). The same element does the same thing in the same slot, whatever the shape:
 
 | Slot | Job | When |
 |---|---|---|
-| 1st element | **Surface**: the shape's speed, weight and feel | the whole ride |
+| 1st element | **Surface**: the shape's feel and its mark on the world | the whole ride |
 | 2nd element | **Ability** on Z (left trigger) | mid-ride, 1 s cooldown |
 | 3rd element (two-element spell: the 1st) | **Ability** on X (right grip) | mid-ride, 1 s cooldown |
 | 4th element (two-element spell: the 2nd) | **Finisher** | when you let go of V |
 
 | Element | Surface | Ability | Finisher |
 |---|---|---|---|
-| Fire | a little faster, burns a fire trail | fire blast forward | explodes, launching you up |
+| Fire | throws fire sparks | fire blast forward | explodes, launching you up |
 | Water | slides, keeping its momentum | water surge, slipperier for a moment | becomes a wave: you glide on, falling slowly |
-| Air | half gravity, longer hops | updraft | flings you high, then you glide down |
-| Earth | heavy (1.5× gravity), lands with a slam | ground slam in the air / stone hop on the ground | a stone pillar rises under you (6 s) |
-| Light | fastest (1.25×), trailing light | light dash | flash forward |
+| Air | trails wind | updraft | flings you high, then you glide down |
+| Earth | lands with a slam | ground slam in the air / stone hop on the ground | a stone pillar rises under you (6 s) |
+| Light | sparkles with light | light dash | flash forward |
 | Electricity | snaps up to speed | blink 7 m ahead | chain-zap to where you look (45 m) |
-| Nature | climbs walls on vines | vine grapple where you look (30 m) | grows a platform under you (6 s) |
-| Darkness | falls slowly, trailing shadow | shadow dodge 4 m to the side | shadow-jump 12 m forward |
+| Nature | climbs walls on vines | vine grapple where you look (30 m) | a giant lily pad under you (`LilyPad`: round, veined, red-orange upturned rim with a notch, sometimes a white lily; 6 s, at most 2 at once) |
+| Darkness | trails wisps of shadow | shadow dodge 4 m to the side | shadow-jump 12 m forward |
+
+**The ride's movement stats each come from one element**, not added up (`ShapeElements.SpeedFrom` ...,
+`CustomSpell.ShapeInfo`), so the order you pick the elements in changes how the shape moves:
+
+| Stat | Four elements | Two elements | What it does in the shapes |
+|---|---|---|---|
+| Speed | 1st | 1st | top speed of every shape (Earth 0.35 slowest ... Electricity 1.0 fastest) |
+| Acceleration | 2nd | 1st | how fast the shape picks up speed and turns (ball, disc, pod, cube, blast); in the tube, how soon you reach full speed |
+| Gravity | 3rd | 2nd | the ball's and disc's falls and hops, the flight after a tube or a finisher; a heavy pod sinks and a light one floats; the cube rises faster when light |
+| Steadiness | 4th | 2nd | how much the ride sways from side to side (Earth / Light 1.0: none, Electricity 0.25: about ±2 m/s) |
+
+The Spell Creator's how-to card lists which element gives each stat.
 
 After the finisher you fly on (steering a little) until you land, then Click is your basic move again. The Spell
 Creator's how-to card lists the four jobs for the spell you are making.
+
+**One element leaves its mark on the world as you ride**: of the spell's elements, the highest in this order
+(`ShapeElements.MarkOrder`): **Fire > Earth > Water > Nature > Electricity > Light > Air > Darkness**. So a spell
+with Fire always burns; Darkness only marks the world when none of the others is in the spell.
+Ground marks appear while the shape is within 3 m of the ground:
+
+| Mark element | What it leaves behind you |
+|---|---|
+| Fire | a burning trail (flames, embers, ash that fades) |
+| Earth | stone pillars that rise behind you and sink after 3 s |
+| Water | a river (it stays, up to 16 rivers) |
+| Nature | rose bushes lining your path, pink (and now and then cream-white) full blooms on dark green leaves; they stay (`RoseBush`, up to 60, the oldest wilts away) |
+| Electricity | charred strike marks |
+| Light | a chrome ribbon on the ground, 1.6 m wide, following the terrain; it narrows away after 20 s (`ChromeTrail`, up to 4 trails) |
+| Air | a trail of small clouds behind you, on the ground or in the sky; they drift up and thin away after 7 s (`CloudPuff`, up to 70) |
+| Darkness | clusters of jagged shadow spikes erupting behind you, standing 4 s then sinking (`ShadowSpike`, up to 90; you can't trip on them) |
+
+Earth as the surface element also digs a small crater with its ground slam. The shapes' gradient shells use
+`VehicleRide.ShellAlpha` (also in the Spell Creator preview); the tube's skin uses `VehicleRide.TubeAlpha` = 0.85.
 
 | | Meta Quest Touch | Desktop |
 |---|---|---|

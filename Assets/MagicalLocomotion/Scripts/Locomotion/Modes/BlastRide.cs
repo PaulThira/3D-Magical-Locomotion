@@ -83,7 +83,7 @@ namespace MagicalLocomotion
             if (want && !riding) StartRide();
             if (!want && riding) EndRide();
 
-            if (riding) Ride(dt);
+            if (riding) { Ride(dt); ApplySway(dt); }
             else if (gliding) GlideOff(dt);
             else BaseStride(StrideSpeed, 10f, 5f, dt);
             L.Integrate(dt);
@@ -99,6 +99,7 @@ namespace MagicalLocomotion
         void StartRide()
         {
             riding = true;
+            ResetSway();
             gliding = false;
             rise = 0f;
             rideTime = 0f;
@@ -145,12 +146,12 @@ namespace MagicalLocomotion
             if (look != Vector3.zero) heading = Vector3.Slerp(heading, look, MagicBuild.ExpLerp(1.5f, dt)).normalized;
             Vector3 rightDir = Vector3.Cross(Vector3.up, heading);
 
-            float speed = RideSpeed * sizeFactor * Mathf.Sqrt(growth) * surge * rs * Mathf.Lerp(0.85f, 1.3f, Mathf.Clamp01(Info.Speed)) * RideSpeedScale;
+            float speed = RideSpeed * sizeFactor * Mathf.Sqrt(growth) * surge * rs * Mathf.Lerp(0.85f, 1.3f, Mathf.Clamp01(Info.Speed));
             lastSpeed = speed;
             lastGrowth = growth;
             float side = L.Wheel.IsOpen ? 0f : L.Input.Move.x;
             Vector3 target = heading * speed + rightDir * (side * SideSlide);
-            Vector3 hv = Vector3.Lerp(new Vector3(L.Velocity.x, 0f, L.Velocity.z), target, MagicBuild.ExpLerp(2f, dt));
+            Vector3 hv = Vector3.Lerp(new Vector3(L.Velocity.x, 0f, L.Velocity.z), target, MagicBuild.ExpLerp(2f * RideAccel, dt));
 
             // Stand on top of the shape, its bottom on the ground.
             Vector3 feet = L.Rig.Feet;
