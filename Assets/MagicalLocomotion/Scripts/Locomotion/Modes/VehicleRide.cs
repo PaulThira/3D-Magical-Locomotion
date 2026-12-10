@@ -16,9 +16,9 @@ namespace MagicalLocomotion
     ///                     walls) and pulls you through it fast. Keep holding to chain the next tube.
     ///   Board  (disc):    HOVER DISC. Hold the trigger: you skim on a disc above the ground, drifting round
     ///                     corners as you look. Stick forward / back = boost / brake, Space hops.
-    ///   Lift   (cube):    LIFT BOX. Hold the trigger: a box lifts you straight up (looking level rises gently,
-    ///                     up rises fast, down sinks; Space / Ctrl too), the stick drifts it. Let go and its floor
-    ///                     stays solid for a moment, so you can step off onto a ledge or roof.
+    ///   Lift   (cube):    CUBE LAUNCH. Hold V: a cube appears under your feet and launches you into the air, with
+    ///                     a shockwave in the spell's colours below you (see Launch). Land holding V to launch
+    ///                     again; let go for the finisher.
     /// Let go of the trigger and the vehicle rolls on by itself and fades (<see cref="BlastShape"/>).
     /// </summary>
     public class VehicleRide : ElementLocomotion
@@ -36,7 +36,7 @@ namespace MagicalLocomotion
         int kind = SpellSketch.Ball;
         float size = 1f;
         Color colour = Color.white;
-        Material lineMat, shellMat, solidMat;
+        Material lineMat, shellMat, solidMat, tubeMat;
         Color[] colours = { Color.white };   // the spell's element colours, first to last
         Gradient lineGradient = new Gradient();
         Texture2D gradientTex;
@@ -61,11 +61,18 @@ namespace MagicalLocomotion
         Vector3 tubeStart, tubeDir;
         float tubeLength, tubeAt, tubeGrow, tunnelCooldown;
 
+        /// <summary>How solid the shapes' gradient shells look (0 = clear, 1 = solid; you can still see out at this).</summary>
+        public static float ShellAlpha = 0.85f;
+        /// <summary>How solid the tube's gradient skin is while you dash through it.</summary>
+        public static float TubeAlpha = 0.85f;
+
         protected override void OnSetup()
         {
             lineMat = MagicMaterials.Additive();
             shellMat = MagicMaterials.Lit(Color.white, 0.8f);
             MagicMaterials.MakeTransparent(shellMat, false);
+            tubeMat = MagicMaterials.Lit(Color.white, 0.8f);
+            MagicMaterials.MakeTransparent(tubeMat, false); // (two-sided: seen from inside too)
             solidMat = MagicMaterials.Lit(Color.white, 0.6f);
         }
 
@@ -82,8 +89,10 @@ namespace MagicalLocomotion
             colours = SpellColours.Of(spell);
             lineGradient = SpellColours.LineGradient(colours);
             gradientTex = SpellColours.Texture(colours, gradientTex);
-            MagicMaterials.SetColor(shellMat, new Color(1f, 1f, 1f, 0.2f));
+            MagicMaterials.SetColor(shellMat, new Color(1f, 1f, 1f, ShellAlpha));
             SpellColours.UseGradient(shellMat, gradientTex);
+            MagicMaterials.SetColor(tubeMat, new Color(1f, 1f, 1f, TubeAlpha));
+            SpellColours.UseGradient(tubeMat, gradientTex);
             MagicMaterials.SetColor(solidMat, Color.white);
             SpellColours.UseGradient(solidMat, gradientTex);
             DropSpare();     // its colours or size changed
@@ -134,7 +143,7 @@ namespace MagicalLocomotion
         }
 
         /// <summary>Speed factor from the vehicle's size and the spell's speed.</summary>
-        float SpeedFactor => Mathf.Sqrt(size) * Mathf.Lerp(0.85f, 1.3f, Mathf.Clamp01(Info.Speed)) * RideSpeedScale;
+        float SpeedFactor => Mathf.Sqrt(size) * Mathf.Lerp(0.85f, 1.3f, Mathf.Clamp01(Info.Speed));
 
         public override void Enter()
         {
@@ -172,6 +181,7 @@ namespace MagicalLocomotion
                     }
                 }
                 else BaseStride(StrideSpeed, 10f, 5f, dt);
+                if (riding) ApplySway(dt);
                 L.Integrate(dt);
                 if (riding) PlaceVehicle(dt);
             }
@@ -190,12 +200,14 @@ namespace MagicalLocomotion
         void StartRide()
         {
             riding = true;
+            ResetSway();
             form = 0f;
             rideTime = 0f;
             spinAngle = 0f;
             heading = Flat(L.Rig.Head.forward);
             if (heading == Vector3.zero) heading = Vector3.forward;
             shape = TakeVehicle(out spin);
+            if (kind == SpellSketch.Lift) { Launch(); return; } // the cube is a launch pad, not something you sit in
             PlaceVehicle(0f);
             L.Staff.Pulse();
             Fx.Burst(L.Rig.BodyCenter, Info, 40, 3f, true, 0.1f);
@@ -210,16 +222,7 @@ namespace MagicalLocomotion
             if (shape != null)
             {
                 Vector3 v = L.Velocity;
-                if (kind == SpellSketch.Lift)
-                {
-                    // The box stops where it is and its floor turns solid for a moment: step off onto a ledge.
-                    var floor = shape.gameObject.AddComponent<BoxCollider>();
-                    floor.center = new Vector3(0f, -0.05f, 0f);
-                    floor.size = new Vector3(2f * LiftHalf, 0.1f, 2f * LiftHalf);
-                    shape.Release(Vector3.zero);
-                    L.Velocity = new Vector3(v.x, Mathf.Min(v.y, 0f), v.z);
-                }
-                else shape.Release(kind == SpellSketch.Ball ? v : v * 0.5f);
+                shape.Release(kind == SpellSketch.Ball ? v : v * 0.5f);
             }
             shape = null;
             spin = null;
@@ -263,7 +266,7 @@ namespace MagicalLocomotion
             float max = BallSpeed * SpeedFactor;
             Vector3 hv = new Vector3(L.Velocity.x, 0f, L.Velocity.z);
             // Momentum: it picks up speed slowly and keeps it (a little more when grounded).
-            hv = Vector3.MoveTowards(hv, dir * max, (L.Grounded ? 9f : 3f) * dt);
+            hv = Vector3.MoveTowards(hv, dir * max, (L.Grounded ? 9f : 3f) * RideAccel * dt);
 
             // Downhill: gravity along the slope speeds it up, uphill slows it down.
             if (L.Grounded && Physics.Raycast(L.Rig.Feet + Vector3.up * 0.3f, Vector3.down, out RaycastHit hit, 1.2f,
@@ -296,34 +299,89 @@ namespace MagicalLocomotion
             // Lift off first, then a gentle bob while it hovers.
             if (rideTime < 0.5f) target += Vector3.up * 5f * (1f - rideTime / 0.5f);
             target += Vector3.up * (Mathf.Sin(rideTime * 2.2f) * 0.4f);
-            L.Velocity = Vector3.Lerp(L.Velocity, target, MagicBuild.ExpLerp(2.5f, dt));
+            // The gravity element: a heavy pod sinks (Earth 1.6: -1.5 m/s), a light one drifts up (Air 0.2: +2 m/s).
+            target += Vector3.down * ((Info.GravityScale - 1f) * 2.5f);
+            L.Velocity = Vector3.Lerp(L.Velocity, target, MagicBuild.ExpLerp(2.5f * RideAccel, dt));
             Trail(L.Rig.BodyCenter - L.Velocity.normalized * 1.6f * size, L.Velocity.magnitude, dt);
         }
 
         // ================================================================== lift box
 
-        public static float LiftSpeed = 6f, MaxLiftHeight = 60f;
+        // CUBE LAUNCH: holding V, the cube appears under your feet as a launch pad and propels you into the air,
+        // with a shockwave in the spell's colours below you. Land while still holding and it launches you again.
+        //   speed element        = how hard it launches (with the cube's size),
+        //   acceleration element = how quickly the push builds up (a short sharp kick, or a longer shove),
+        //   gravity element      = your arc: a light one (Air) hangs in the air for long, a heavy one (Earth) comes
+        //                          back down fast (the launch is scaled so the height stays about 20-30 m),
+        //   steadiness element   = how much you sway in the air (see ApplySway).
+        public static float LaunchUp = 15f, LaunchForward = 8f, ShockwaveRadius = 7f;
         float LiftHalf => 0.9f * size;
         float LiftHeight => 2.2f * size;
 
-        /// <summary>Straight up (or down): looking level rises gently, up rises fast, down sinks; the stick drifts.</summary>
+        float launchLeft, launchRate, sinceLaunch;
+        Vector3 launchTarget;
+
+        /// <summary>The cube under your feet, the shockwave below it, and the push into the air.</summary>
+        void Launch()
+        {
+            Vector3 feet = L.Rig.Feet;
+            Vector3 look = Flat(L.Rig.Head.forward);
+            if (look != Vector3.zero) heading = look.normalized;
+
+            // The launch pad: the cube with its top at your feet, fading away behind you.
+            if (shape == null) shape = TakeVehicle(out spin);
+            if (shape != null)
+            {
+                shape.Ride(new Vector3(feet.x, feet.y - LiftHeight, feet.z), heading, 1f);
+                shape.Release(Vector3.zero, 0.5f);
+                shape = null;
+                spin = null;
+            }
+            float ground = GroundBelow(feet, feet.y);
+            ColourShockwave.Create(new Vector3(feet.x, Mathf.Min(ground, feet.y) + 0.05f, feet.z), ShockwaveRadius * Mathf.Sqrt(size), colours, 0.85f);
+
+            // Speed sets the power; the gravity element is evened out so a light one is not sent 100 m up.
+            float g = Mathf.Clamp(Info.GravityScale, 0.3f, 1.6f);
+            float up = LaunchUp * SpeedFactor * Mathf.Sqrt(g);
+            Vector3 fwd = L.MoveDirFlat();
+            if (fwd.sqrMagnitude < 0.04f) fwd = heading;
+            launchTarget = Flat(L.Velocity) * 0.5f + fwd.normalized * (LaunchForward * SpeedFactor) + Vector3.up * up;
+            // The acceleration element: the push lasts 0.3 s for 1.0, 0.21 s for Electricity's 1.4, 0.5 s for Earth's 0.6.
+            float stroke = 0.3f / RideAccel;
+            launchLeft = stroke;
+            launchRate = (launchTarget - L.Velocity).magnitude / stroke;
+            sinceLaunch = 0f;
+
+            L.Staff.Pulse();
+            Fx.Burst(feet, Info, 50, 5f, true, 0.14f);
+            Haptic(0.8f, 0.15f);
+            Haptic(0.8f, 0.15f, false);
+        }
+
+        /// <summary>Pushed up, then flying: steer with the stick, the gravity element brings you down; land holding V to launch again.</summary>
         void LiftBox(float dt)
         {
-            var input = L.Input;
-            bool wheel = L.Wheel.IsOpen;
-            float rise = Mathf.Clamp(0.5f + L.Rig.Head.forward.y * 2.5f, -1f, 1f);
-            if (!wheel && input.JumpHeld) rise = 1f;
-            else if (!wheel && input.DescendHeld) rise = -1f;
-            float vy = rise * LiftSpeed * SpeedFactor;
-            Vector3 feet = L.Rig.Feet;
-            // High enough? (The probe has to reach below the cap, or it would find no ground and never stop.)
-            if (vy > 0f && feet.y - GroundBelow(feet, feet.y - 1000f, MaxLiftHeight * size + 5f) > MaxLiftHeight * size) vy = 0f;
-            vy *= Mathf.Clamp01(rideTime / 0.3f); // a gentle start
-
-            Vector3 drift = wheel ? Vector3.zero : L.MoveDirFlat() * 2.5f;
-            Vector3 hv = Vector3.Lerp(new Vector3(L.Velocity.x, 0f, L.Velocity.z), drift, MagicBuild.ExpLerp(4f, dt));
-            L.Velocity = new Vector3(hv.x, Mathf.Lerp(L.Velocity.y, vy, MagicBuild.ExpLerp(5f, dt)), hv.z);
-            Trail(feet - Vector3.up * 0.1f, Mathf.Abs(vy) * 2f, dt);
+            sinceLaunch += dt;
+            if (launchLeft > 0f)
+            {
+                launchLeft -= dt;
+                L.Velocity = Vector3.MoveTowards(L.Velocity, launchTarget, launchRate * dt);
+                Trail(L.Rig.Feet - Vector3.up * 0.1f, L.Velocity.magnitude, dt);
+                return;
+            }
+            if (L.Grounded && sinceLaunch > 0.3f)
+            {
+                Launch(); // landed still holding V: the next cube
+                return;
+            }
+            Vector3 hv = Flat(L.Velocity);
+            Vector3 dir = L.Wheel.IsOpen ? Vector3.zero : L.MoveDirFlat();
+            if (dir.sqrMagnitude > 0.04f)
+                hv = Vector3.MoveTowards(hv, dir.normalized * Mathf.Max(hv.magnitude, LaunchForward * SpeedFactor), 6f * RideAccel * dt);
+            L.Velocity.x = hv.x;
+            L.Velocity.z = hv.z;
+            L.ApplyGravity(Info.GravityScale, dt);
+            Trail(L.Rig.Feet, hv.magnitude, dt);
         }
 
         // ================================================================== board
@@ -340,7 +398,7 @@ namespace MagicalLocomotion
             Vector3 dir = hv.sqrMagnitude > 1f ? hv.normalized : heading;
             Vector3 look = Flat(L.Rig.Head.forward);
             if (look != Vector3.zero) dir = Vector3.Slerp(dir, look, MagicBuild.ExpLerp(1.8f, dt)).normalized;
-            float s = Mathf.MoveTowards(hv.magnitude, speed, 10f * dt);
+            float s = Mathf.MoveTowards(hv.magnitude, speed, 10f * RideAccel * dt);
             Vector3 side = Vector3.Cross(Vector3.up, dir) * ((wheel ? 0f : input.Move.x) * 3f);
             hv = dir * s + side;
             L.Velocity.x = hv.x;
@@ -370,8 +428,9 @@ namespace MagicalLocomotion
                 tubeGrow = Mathf.MoveTowards(tubeGrow, 1f, dt / 0.25f);
                 tubeBody.localScale = new Vector3(1f, 1f, Mathf.Max(0.01f, MagicBuild.Smooth01(tubeGrow)));
                 // Pulled through: slow at the mouth, fast in the middle.
-                float speed = TunnelSpeed * SpeedFactor * Mathf.Lerp(0.4f, 1f, Mathf.Clamp01(tubeAt / 3f));
-                L.Velocity = tubeDir * speed;
+                // Up to full speed over 3 m from the mouth (shorter for a quick acceleration element).
+                float speed = TunnelSpeed * SpeedFactor * Mathf.Lerp(0.4f, 1f, Mathf.Clamp01(tubeAt * RideAccel / 3f));
+                L.Velocity = tubeDir * speed + SwayVelocity(tubeDir, dt); // an unsteady ride rocks inside the tube
                 Vector3 before = L.Rig.Feet;
                 L.Integrate(dt);
                 float moved = Vector3.Dot(L.Rig.Feet - before, tubeDir);
@@ -537,6 +596,12 @@ namespace MagicalLocomotion
                 var p = new Vector3(Mathf.Sin(a) * r, Mathf.Cos(a) * r, 0f);
                 MagicBuild.SetPoints(CageLine("Rail", body, w * 0.7f), new[] { p, p + Vector3.forward * length });
             }
+            // The skin: a gradient cylinder along the tube (the cylinder's height runs along z, and so do the
+            // colours, first element at the mouth), TubeAlpha solid, just inside the rings.
+            var skin = MagicBuild.Primitive(PrimitiveType.Cylinder, "Skin", body, new Vector3(0f, 0f, length * 0.5f),
+                new Vector3(2f * r * 0.98f, length * 0.5f, 2f * r * 0.98f), tubeMat, false);
+            skin.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            MagicBuild.NoShadows(skin);
             return s;
         }
 

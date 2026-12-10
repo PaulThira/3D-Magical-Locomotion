@@ -12,8 +12,6 @@ namespace MagicalLocomotion
     {
         protected MagicLocomotion L;
         protected ElementInfo Info;
-        /// <summary>A shape ride's top speed, times (its surface element: see ShapeElements).</summary>
-        public float RideSpeedScale = 1f;
         protected MagicFX Fx => L.Fx;
 
         public void Setup(MagicLocomotion owner)
@@ -77,6 +75,44 @@ namespace MagicalLocomotion
         }
 
         protected void Haptic(float amplitude, float duration, bool right = true) => L.Input.Haptic(right, amplitude, duration);
+
+        // ------------------------------------------------------------------ shape rides: acceleration and sway
+
+        /// <summary>A shape ride's pick-up, times (the acceleration element: 0.6 Earth ... 1.4 Electricity).</summary>
+        protected float RideAccel => Mathf.Clamp(Info.Acceleration, 0.3f, 2f);
+
+        float swayTime;
+        Vector3 lastSway;
+
+        /// <summary>Starts a shape ride's sway from nothing.</summary>
+        protected void ResetSway() { swayTime = 0f; lastSway = Vector3.zero; }
+
+        /// <summary>
+        /// The sideways sway of an unsteady ride (steadiness 1 = none, Electricity's 0.25 = about +-2 m/s), as a
+        /// velocity across <paramref name="dir"/>.
+        /// </summary>
+        protected Vector3 SwayVelocity(Vector3 dir, float dt)
+        {
+            swayTime += dt;
+            float w = 1f - Mathf.Clamp01(Info.Steadiness);
+            if (w < 0.01f) return Vector3.zero;
+            Vector3 flat = new Vector3(dir.x, 0f, dir.z);
+            if (flat.sqrMagnitude < 1e-4f) return Vector3.zero;
+            Vector3 side = Vector3.Cross(Vector3.up, flat.normalized);
+            float s = 0.75f * Mathf.Sin(swayTime * 2.3f) + 0.25f * Mathf.Sin(swayTime * 5.1f + 1f);
+            return side * (s * w * 3f);
+        }
+
+        /// <summary>
+        /// Sways a ride whose velocity carries over from frame to frame: swaps last frame's sway for this
+        /// frame's, so it rocks from side to side without adding up.
+        /// </summary>
+        protected void ApplySway(float dt)
+        {
+            Vector3 s = SwayVelocity(L.Velocity, dt);
+            L.Velocity += s - lastSway;
+            lastSway = s;
+        }
 
         static readonly RaycastHit[] groundHits = new RaycastHit[16];
 

@@ -218,7 +218,11 @@ namespace MagicalLocomotion
             info.Color = Color;
             info.GlowColor = GlowColor;
             info.AdditiveFx = true;
-            info.GravityScale *= ShapeElements.SurfaceGravity(ShapeElements.Surface(this)); // the surface element's weight
+            // Each movement stat from one element of the spell (see ShapeElements), so every order feels different.
+            info.Speed = ElementDatabase.Get(ShapeElements.SpeedFrom(this)).Speed;
+            info.Acceleration = ElementDatabase.Get(ShapeElements.AccelerationFrom(this)).Acceleration;
+            info.GravityScale = ElementDatabase.Get(ShapeElements.GravityFrom(this)).GravityScale;
+            info.Steadiness = ElementDatabase.Get(ShapeElements.SteadinessFrom(this)).Steadiness;
             return info;
         }
 
