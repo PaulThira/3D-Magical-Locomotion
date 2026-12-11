@@ -59,13 +59,30 @@ namespace MagicalLocomotion
                 ? SpellEmblem.Build(emblemHolder, spell, 0.022f, 0.006f, alpha, 0.6f)
                 : ElementEmblem.Build(emblemHolder, info, 0.022f, 0.006f, alpha, 0.6f);
             title.text = spell != null
-                ? spell.Name + "  |  " + spell.MovesText
+                ? spell.Name + (spell.HasShapeRide ? "  |  V: " + spell.ShapeRideName : "")
                 : info.DisplayName + "  |  " + info.MovementName;
-            hint.text = Wrap(info.CastHint.Replace("   |   ", "\n"), 78) + (spell == null ? "" : "\n" + (rig.XRActive
+            // A spell's full how-to is long (it is on the Spell Creator's card): here just its first buttons.
+            hint.text = (spell == null ? Wrap(info.CastHint.Replace("   |   ", "\n"), 78) : Brief(info.CastHint, 3, 72))
+                + (spell == null ? "" : "\n" + (rig.XRActive
                     ? "Wheel: grip, then X: elements   Y: spell book"
                     : "Wheel: " + (loco.Input.TabIsFireBomb ? "Shift + Tab" : "Tab") + ", then Q: elements   E: spell book"));
             highlight = 1f;
             FitPlate();
+        }
+
+        /// <summary>The first <paramref name="lines"/> parts of a "   |   "-joined how-to, each cut to <paramref name="width"/> characters.</summary>
+        static string Brief(string text, int lines, int width)
+        {
+            var parts = text.Split(new[] { "   |   " }, System.StringSplitOptions.RemoveEmptyEntries);
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < parts.Length && i < lines; i++)
+            {
+                string p = parts[i].Trim();
+                if (p.Length > width) p = p.Substring(0, width - 3).TrimEnd() + "...";
+                if (i > 0) sb.Append('\n');
+                sb.Append(p);
+            }
+            return sb.ToString();
         }
 
         /// <summary>Line breaks at spaces, so no line is longer than <paramref name="width"/> characters.</summary>
@@ -129,7 +146,7 @@ namespace MagicalLocomotion
             Quaternion rot = rig.XRActive ? Quaternion.LookRotation(pos - rig.Head.position, Vector3.up) : rig.Head.rotation;
             transform.SetPositionAndRotation(pos, rot);
 
-            float s = (rig.XRActive ? 1.15f : 1.25f) * (1f + 0.12f * highlight);
+            float s = 0.95f * (1f + 0.1f * highlight);
             transform.localScale = Vector3.one * s;
             bool show = !loco.Wheel.IsOpen && !loco.Frozen; // hidden behind the wheel and while the Spell Creator is open
             if (title.gameObject.activeSelf != show)

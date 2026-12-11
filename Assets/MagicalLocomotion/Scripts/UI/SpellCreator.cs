@@ -118,6 +118,15 @@ namespace MagicalLocomotion
         int profile;
         bool mirror = true;
         float depth;
+        // PATH: you draw on a level plane over the map; its height (in path units) is the flight height.
+        float pathHeight;
+        const float MaxPathHeight = 0.6f;
+        GameObject pathGroup;
+        LineRenderer heightFrame, heightStalk;
+        Widget scaleTrack;
+        Transform scaleKnob;
+        TextMesh scaleLabel;
+        const float ScaleTrackX = 1.09f, ScaleTrackY = 0.015f, ScaleTrackW = 0.5f;
         Vector2 pathOrbit = DefaultPathOrbit, lookOrbit = DefaultLookOrbit;
 
         SpellSketch sketch = new SpellSketch();
@@ -312,6 +321,17 @@ namespace MagicalLocomotion
             sketchHelp = Text("Sketch Help", new Vector2(0.68f, -0.24f), "", 0.0048f, soft, sketchGroup.transform, TextAnchor.UpperLeft);
             sketchHelp.alignment = TextAlignment.Left;
 
+            // PATH only: how much of the map the grid covers, from the whole map down to an 18 m patch.
+            pathGroup = Group("Path Tools");
+            scaleLabel = Text("Scale Label", new Vector2(ScaleTrackX, 0.075f), "", 0.0056f, ink, pathGroup.transform);
+            scaleLabel.fontStyle = FontStyle.Bold;
+            Func<bool> onPath = () => tab == Tab.Path;
+            Btn("-", new Vector2(ScaleTrackX - ScaleTrackW * 0.5f - 0.07f, ScaleTrackY), new Vector2(0.09f, 0.07f), MagicPalette.Butter, () => StepPathScale(-1), onPath, null, 0.009f);
+            Btn("+", new Vector2(ScaleTrackX + ScaleTrackW * 0.5f + 0.07f, ScaleTrackY), new Vector2(0.09f, 0.07f), MagicPalette.Butter, () => StepPathScale(1), onPath, null, 0.009f);
+            scaleTrack = Btn("", new Vector2(ScaleTrackX, ScaleTrackY), new Vector2(ScaleTrackW, 0.04f), MagicPalette.Mist, PathScaleFromPointer, onPath);
+            scaleKnob = Card("Scale Knob", new Vector2(ScaleTrackX, ScaleTrackY), new Vector2(0.05f, 0.07f), 0.025f, MagicPalette.Gold, -0.03f, pathGroup.transform).transform;
+            pathGroup.SetActive(false);
+
             statsGroup = Group("Stats");
             Text("Stats Title", new Vector2(1.09f, 0.56f), "MOVEMENT COMPONENTS", 0.0075f, ink, statsGroup.transform).fontStyle = FontStyle.Bold;
             statsBody = Text("Stats", new Vector2(0.68f, 0.49f), "", 0.0058f, ink, statsGroup.transform, TextAnchor.UpperLeft);
@@ -344,7 +364,7 @@ namespace MagicalLocomotion
             stage.SetParent(root, false);
             stage.localPosition = StagePivot;
 
-            // PATH view: you, small, on a map grid (1.2 wide = 36 m, a square = 9 m).
+            // PATH view: you, small, in the middle of a map grid that is the whole map (1.2 wide = 360 m, a square = 90 m).
             pathView = new GameObject("Path View").transform;
             pathView.SetParent(stage, false);
             var grid = new Color(MagicPalette.Plum.r, MagicPalette.Plum.g, MagicPalette.Plum.b, 0.25f);
@@ -354,6 +374,10 @@ namespace MagicalLocomotion
                 MagicBuild.SetPoints(MagicBuild.Line("Grid X", pathView, alpha, 0.003f, grid), new[] { new Vector3(-0.6f, 0f, v), new Vector3(0.6f, 0f, v) });
                 MagicBuild.SetPoints(MagicBuild.Line("Grid Z", pathView, alpha, 0.003f, grid), new[] { new Vector3(v, 0f, -0.6f), new Vector3(v, 0f, 0.6f) });
             }
+            // The drawing height: a frame over the map at that height, and a stalk from the brush down to the map.
+            var heightColour = new Color(MagicPalette.Gold.r, MagicPalette.Gold.g, MagicPalette.Gold.b, 0.6f);
+            heightFrame = MagicBuild.Line("Height Frame", pathView, alpha, 0.004f, heightColour);
+            heightStalk = MagicBuild.Line("Height Stalk", pathView, alpha, 0.003f, heightColour);
             var token = MagicBuild.Primitive(PrimitiveType.Capsule, "You", pathView, new Vector3(0f, 0.03f, 0f), new Vector3(0.035f, 0.03f, 0.035f), MagicMaterials.Lit(MagicPalette.Gold), false);
             MagicBuild.NoShadows(token);
             MagicBuild.SetPoints(MagicBuild.Line("Facing", pathView, alpha, 0.008f, MagicPalette.Gold), new[] { new Vector3(0f, 0.005f, 0.03f), new Vector3(0f, 0.005f, 0.16f) });
@@ -556,6 +580,7 @@ namespace MagicalLocomotion
             elementsGroup.SetActive(t == Tab.Elements);
             sketchGroup.SetActive(t == Tab.Path || t == Tab.Look);
             statsGroup.SetActive(t == Tab.Stats);
+            pathGroup.SetActive(t == Tab.Path);
             pathView.gameObject.SetActive(t == Tab.Path);
             lookView.gameObject.SetActive(t != Tab.Path && t != Tab.Blast);
             blastView.gameObject.SetActive(t == Tab.Blast);
@@ -657,6 +682,8 @@ namespace MagicalLocomotion
                 }
                 else if (tab == Tab.Blast && brushInStage) BlastPress();
             }
+            // Dragging along the map-scale slider.
+            if (tab == Tab.Path && primary && liveStroke == null && pointerValid && scaleTrack.Contains(pointer)) PathScaleFromPointer();
             if (liveStroke != null)
             {
                 if (primary) ContinueStroke();
@@ -723,7 +750,10 @@ namespace MagicalLocomotion
             if (tab == Tab.Path) pathOrbit = Orbit(pathOrbit, turn);
             else if (tab == Tab.Blast) blastOrbit = Orbit(blastOrbit, turn);
             else lookOrbit = Orbit(lookOrbit, turn);
-            depth = Mathf.Clamp(depth + push, -MaxDepth, MaxDepth);
+            // On PATH the scroll wheel / right stick raises and lowers the drawing height (even mid-stroke: draw a climb);
+            // elsewhere it moves the drawing plane nearer or farther.
+            if (tab == Tab.Path) pathHeight = Mathf.Clamp(pathHeight + push * 1.2f, 0f, MaxPathHeight);
+            else depth = Mathf.Clamp(depth + push, -MaxDepth, MaxDepth);
 
             Vector2 o = tab == Tab.Path ? pathOrbit : tab == Tab.Blast ? blastOrbit : lookOrbit;
             stage.localRotation = Quaternion.AngleAxis(o.y, Vector3.right) * Quaternion.AngleAxis(o.x, Vector3.up);
@@ -745,6 +775,8 @@ namespace MagicalLocomotion
             Vector3 d = root.InverseTransformVector(ray.direction);
             pointerValid = HitZ(o, d, 0f, out Vector3 onPanel);
             pointer = new Vector2(onPanel.x, onPanel.y);
+
+            if (tab == Tab.Path) { PathPointer(ray); return; }
 
             // The drawing plane: through the stage, facing you, nearer or farther by the depth.
             float planeZ = StagePivot.z - depth;
@@ -909,8 +941,69 @@ namespace MagicalLocomotion
         Transform ActiveView => tab == Tab.Path ? pathView : lookView;
         bool ActiveIsPath => tab == Tab.Path;
 
+        /// <summary>
+        /// PATH is drawn in 3D: the brush moves on a level plane over the map at the drawing height (scroll / right
+        /// stick), so a stroke goes anywhere on the map and climbs or dives as you change the height while drawing.
+        /// </summary>
+        void PathPointer(Ray ray)
+        {
+            brushInStage = false;
+            var plane = new Plane(pathView.up, pathView.TransformPoint(new Vector3(0f, pathHeight, 0f)));
+            Vector3 l = Vector3.zero;
+            if (hoveredWidget == null && plane.Raycast(ray, out float enter))
+            {
+                Vector3 w = ray.GetPoint(enter);
+                l = pathView.InverseTransformPoint(w);
+                if (Mathf.Abs(l.x) <= 0.62f && Mathf.Abs(l.z) <= 0.62f)
+                {
+                    brushInStage = true;
+                    brushWorld = w;
+                    brushTip.localPosition = root.InverseTransformPoint(w);
+                }
+            }
+            // The frame shows the height over the whole map; the stalk drops from the brush to the map.
+            float y = pathHeight;
+            MagicBuild.SetPoints(heightFrame, new[] { new Vector3(-0.6f, y, -0.6f), new Vector3(0.6f, y, -0.6f), new Vector3(0.6f, y, 0.6f), new Vector3(-0.6f, y, 0.6f), new Vector3(-0.6f, y, -0.6f) });
+            heightFrame.enabled = y > 0.005f;
+            heightStalk.enabled = brushInStage && y > 0.005f;
+            if (heightStalk.enabled) MagicBuild.SetPoints(heightStalk, new[] { new Vector3(l.x, 0f, l.z), new Vector3(l.x, y, l.z) });
+        }
+
+        /// <summary>The slider's position (0 = the smallest patch, 1 = the whole map), on a log scale.</summary>
+        static float ScaleToSlider(float s) => Mathf.Log(Mathf.Clamp(s, SpellSketch.MinPathScale, 1f)) / Mathf.Log(SpellSketch.MinPathScale) * -1f + 1f;
+        static float SliderToScale(float t) => Mathf.Pow(SpellSketch.MinPathScale, 1f - Mathf.Clamp01(t));
+
+        void PathScaleFromPointer()
+        {
+            float t = (pointer.x - (ScaleTrackX - ScaleTrackW * 0.5f)) / ScaleTrackW;
+            SetPathScale(SliderToScale(t));
+        }
+
+        void StepPathScale(int dir) => SetPathScale(SliderToScale(ScaleToSlider(sketch.PathScale) + dir * 0.1f));
+
+        void SetPathScale(float s)
+        {
+            s = Mathf.Clamp(s, SpellSketch.MinPathScale, 1f);
+            if (Mathf.Abs(s - sketch.PathScale) < 0.0005f) return;
+            sketch.PathScale = s;
+            if (Time.frameCount % 4 == 0) player.Input.Haptic(true, 0.08f, 0.02f);
+            RefreshTexts();
+        }
+
+        /// <summary>The knob and the label: "MAP SCALE  whole map (360 m)" or "MAP SCALE  72 m across".</summary>
+        void RefreshPathScale()
+        {
+            if (scaleKnob == null) return;
+            float t = ScaleToSlider(sketch.PathScale);
+            scaleKnob.localPosition = new Vector3(ScaleTrackX - ScaleTrackW * 0.5f + t * ScaleTrackW, ScaleTrackY, scaleKnob.localPosition.z);
+            float across = sketch.PathMetres * 1.2f;
+            scaleLabel.text = "MAP SCALE   " + (sketch.PathScale > 0.995f ? "whole map (" + across.ToString("0") + " m)" : across.ToString("0") + " m across");
+        }
+
         void BeginStroke()
         {
+            // A path continues from its end, at the end's height: the drawing height jumps there.
+            if (ActiveIsPath) { pathHeight = Mathf.Clamp(sketch.PathEnd().y, 0f, MaxPathHeight); PathPointer(pointerRay); if (!brushInStage) return; }
             if (sketch.Strokes.Count >= MaxStrokes) { ShowStatus("That's a lot of lines - erase some first"); return; }
             Snapshot();
             Vector3 local = ActiveView.InverseTransformPoint(brushWorld);
@@ -1155,6 +1248,7 @@ namespace MagicalLocomotion
 
         void RefreshTexts()
         {
+            RefreshPathScale();
             CustomSpell spell = CurrentSpell();
             if (spell != null)
             {
@@ -1225,7 +1319,7 @@ namespace MagicalLocomotion
                     stageTitle.text = sketch.HasLook ? "Your spell's look" : "Draw a look and a path in the LOOK and PATH tabs";
                     break;
                 case Tab.Path:
-                    stageTitle.text = "PATH  -  the line your special move flies you along  (a square = 9 m)";
+                    stageTitle.text = "PATH  -  your special move's flight in 3D  (a square = " + (sketch.PathMetres * 0.3f).ToString("0") + " m)";
                     break;
                 case Tab.Look:
                     stageTitle.text = "LOOK  -  the glow you draw around you while you cast";
@@ -1239,7 +1333,7 @@ namespace MagicalLocomotion
             }
             sketchTitle.text = tab == Tab.Path ? "PATH TOOLS  (" + pathStrokes + " strokes)" : "LOOK TOOLS  (" + lookStrokes + " strokes)";
             sketchHelp.text = tab == Tab.Path
-                ? "Draw on the plane through the stage. Each\nstroke continues the path from its end, and\nit always starts at you (the gold arrow is\nwhere you face).\n\nTurn the stage to draw up, down and around.\nSHIFT + TAB + SPACE flies it, then the\nspecial's last advanced move finishes."
+                ? "Draw on the map in 3D: scroll (right stick)\nraises the drawing height, even while you\ndraw, so the path climbs and dives. Each\nstroke goes on from the end; it starts at\nyou (gold arrow = where you face).\nMAP SCALE: whole map down to 18 m.\nSHIFT + TAB + SPACE flies it."
                 : (sketch.HasVehicle
                     ? Wrap("3D " + SpellSketch.VehicleLabels[sketch.Vehicle].ToUpperInvariant() + ": " + SpellSketch.VehicleMoves[sketch.Vehicle] + " - " + SpellSketch.VehicleHow[sketch.Vehicle] + ".", 46)
                     : "Draw lines around the figure: they glow around\nyou when you cast. Mirror copies each line.\nThe SHAPE tab has the 3D shapes you ride.");
@@ -1345,12 +1439,14 @@ namespace MagicalLocomotion
             }
             mirrorMarker.SetActive(tab == Tab.Look && mirror);
             // The depth label's text only changes with whole centimetres (setting text rebuilds its mesh).
-            int cm = Mathf.RoundToInt(depth * 100f);
+            int cm = Mathf.RoundToInt((tab == Tab.Path ? pathHeight * 1000f + 100000f : depth * 100f));
             int key = sketchTab ? cm : int.MaxValue;
             if (key != depthShown)
             {
                 depthShown = key;
-                depthLabel.text = sketchTab ? "draw plane: " + (depth >= 0f ? "+" : "") + cm + " cm  " + (cm > 0 ? "(nearer)" : cm < 0 ? "(farther)" : "(centre)") : "";
+                depthLabel.text = tab == Tab.Path
+                    ? "flight height: " + (pathHeight * sketch.PathHeightMetres).ToString("0") + " m above the ground   (scroll / right stick)"
+                    : sketchTab ? "draw plane: " + (depth >= 0f ? "+" : "") + cm + " cm  " + (cm > 0 ? "(nearer)" : cm < 0 ? "(farther)" : "(centre)") : "";
             }
 
             // Turn the figure slowly while nobody is sketching (like a model on a turntable).

@@ -95,9 +95,9 @@ it stop while it is open; it does not open while your element cannot be stopped 
 Drawing works like a 3D sketching app (`SpellSketch.cs`): you draw on a **plane facing you through the stage**
 (its frame shows where it is); **turn the stage** and **move the plane nearer or farther** to draw in any direction.
 
-- **PATH** shows a small you on a map grid (a square = 9 m, the gold arrow is where you face). The line you draw is
+- **PATH** shows a small you on a map grid that is **the whole 360 m map**, you in the middle. **It is drawn in 3D**: the brush moves on a level plane over the map, and the scroll wheel (right stick on Quest) raises or lowers it, also while you draw, so a stroke climbs and dives (a gold frame shows the height, a stalk drops from the brush to the map, and the label under the stage reads the flight height in metres). A **MAP SCALE** slider (with - / +) sets how much of the map the grid covers, from the whole map down to an 18 m patch (`SpellSketch.PathScale`, saved with the spell; log scale) (a square = 90 m, the gold arrow is where you face; `SpellSketch.PathWorldScale` = 300 m per unit across, `PathHeightScale` = 40 m per unit up). The line you draw is
   the path your **special move** flies you along: it always starts at you, and each new stroke continues from the
-  end of the path. The special then flies it (at 12 m/s + 6 × its speed) instead of the first element's advanced
+  end of the path. The flight follows the ground: each point's height is above the terrain under it (at least 1.5 m), and crossing the map's edge carries the path with you. The special flies it (at 12 m/s + 6 × its speed, faster on long paths so it takes 14 s at most) instead of the first element's advanced
   move, and the second element's advanced move finishes, as before. A wall or the ground in the way ends the flight.
 - **LOOK** shows a big you on a podium. The lines you draw around it are the spell's look: at your size, they glow
   around you in the second element's colour **whenever you cast** and during the special (`SpellAura`).
@@ -419,7 +419,7 @@ The Sanctuary (spawn) has a magic circle with the eight element emblems. From th
 - **World**: the pastel gradient of the slide deck (sky blue, butter, peach, pink, lavender) as the sky, with floating islands, a cloud sea and drifting motes.
 - Every element has its own particles (embers rise, droplets fall, leaves drift, shadow smoke) and haptics.
 - **Picture**: bloom only on real highlights (threshold 1.15, intensity 0.45) with a little extra contrast and saturation (`MagicDemoBootstrap.BuildVolume`), so the pastels don't wash out white. Nights are lit enough to see (moonlight 0.65, ambient 0.52 in `SunCycle`).
-- **Element label** (`ElementHud`): on a light plate, wrapped to short lines, flat to the screen on desktop and a bit larger, so it reads on snow, at night and in a recording.
+- **Element label** (`ElementHud`): on a light plate, wrapped to short lines, flat to the screen on desktop; a spell shows just its name, shape ride and first three buttons (the full how-to is on the Spell Creator card), so it reads on snow, at night and in a recording.
 
 ## Code map
 

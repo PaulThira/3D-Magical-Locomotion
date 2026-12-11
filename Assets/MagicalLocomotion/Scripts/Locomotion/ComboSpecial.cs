@@ -204,10 +204,21 @@ namespace MagicalLocomotion
         readonly List<float> pathDist = new List<float>();
         float travelled, pathSpeed, stuckTime;
         ElementInfo pathInfo;
+        Vector3 pathShift, lastFeet;
+
+        /// <summary>The ground (terrain or anything solid) under a point, or the point's own height if there is none.</summary>
+        static float GroundY(Vector3 p)
+        {
+            var terrain = Terrain.activeTerrain;
+            if (terrain != null) return terrain.SampleHeight(p) + terrain.transform.position.y;
+            return Physics.Raycast(new Vector3(p.x, p.y + 300f, p.z), Vector3.down, out RaycastHit hit, 600f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                ? hit.point.y : p.y;
+        }
 
         /// <summary>
         /// Lays the spell's drawn path into the world: it starts at your feet, its +Z is where you look,
-        /// one path unit is <see cref="SpellSketch.PathWorldScale"/> metres.
+        /// one path unit is <see cref="SpellSketch.PathWorldScale"/> metres across and <see cref="SpellSketch.PathHeightScale"/> up, times the sketch's map scale.
+        /// The height is above the ground under each point (at least 1.5 m), so a long path follows the hills.
         /// </summary>
         bool StartPath()
         {
@@ -218,12 +229,15 @@ namespace MagicalLocomotion
             if (fwd.sqrMagnitude < 0.001f) fwd = L.transform.forward;
             Quaternion yaw = Quaternion.LookRotation(fwd.normalized, Vector3.up);
             Vector3 start = L.Rig.Feet;
+            float startLift = Mathf.Max(0f, start.y - GroundY(start));
             path.Clear();
             pathDist.Clear();
             float total = 0f;
             for (int i = 0; i < pts.Count; i++)
             {
-                Vector3 w = start + yaw * ((pts[i] - pts[0]) * SpellSketch.PathWorldScale);
+                Vector3 d = pts[i] - pts[0];
+                Vector3 w = start + yaw * new Vector3(d.x * sketch.PathMetres, 0f, d.z * sketch.PathMetres);
+                w.y = GroundY(w) + Mathf.Max(i == 0 ? 0f : 1.5f, startLift + d.y * sketch.PathHeightMetres);
                 if (i > 0) total += (w - path[i - 1]).magnitude;
                 path.Add(w);
                 pathDist.Add(total);
@@ -234,7 +248,10 @@ namespace MagicalLocomotion
             running = false;
             travelled = 0f;
             stuckTime = 0f;
-            pathSpeed = 12f + 6f * Spell.SpecialStats.Speed;
+            // Long paths go faster: the flight takes about 14 s at most, however far you drew it.
+            pathSpeed = Mathf.Max(12f + 6f * Spell.SpecialStats.Speed, total / 14f);
+            pathShift = Vector3.zero;
+            lastFeet = L.Rig.Feet;
             pathInfo = Spell.SpecialInfo(Spell.SpecialFirst); // the first element's shape, the second's colour
             L.SetSpecialMods(Spell.SpecialModifiersFor(Spell.SpecialFirst));
             Fx.Streak(start + Vector3.up, path[Mathf.Min(path.Count - 1, 3)] + Vector3.up, pathInfo, 20, 0.15f);
@@ -256,15 +273,19 @@ namespace MagicalLocomotion
         {
             float total = pathDist[pathDist.Count - 1];
             travelled = Mathf.Min(total, travelled + pathSpeed * dt);
-            Vector3 target = PathAt(travelled, out Vector3 tangent);
+            // The world wraps at its edges: when that moves you across the map, the path moves with you.
+            Vector3 jump = L.Rig.Feet - lastFeet;
+            if (jump.sqrMagnitude > 50f * 50f) pathShift += jump;
+            Vector3 target = PathAt(travelled, out Vector3 tangent) + pathShift;
             L.Velocity = Vector3.ClampMagnitude((target - L.Rig.Feet) / Mathf.Max(dt, 0.001f), pathSpeed * 2.5f);
             L.Integrate(dt);
+            lastFeet = L.Rig.Feet;
 
             Vector3 body = L.Rig.BodyCenter;
             Fx.Streak(body, body - tangent * 1.2f, pathInfo, 3, 0.12f);
             if (partFrame % 6 == 0) Haptic(0.12f, 0.03f);
 
-            stuckTime = (L.Rig.Feet - target).magnitude > 2.5f ? stuckTime + dt : 0f;
+            stuckTime = (L.Rig.Feet - target).magnitude > Mathf.Max(2.5f, pathSpeed * 0.15f) ? stuckTime + dt : 0f;
             bool end = travelled >= total || stuckTime > 0.35f;
             if (end) L.Velocity = tangent * pathSpeed * 0.5f;
             return end;
