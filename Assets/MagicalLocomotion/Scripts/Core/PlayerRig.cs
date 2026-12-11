@@ -157,6 +157,13 @@ namespace MagicalLocomotion
             }
         }
 
+        /// <summary>Desktop: look straight ahead (no pitch), e.g. so a panel opened in front of you is centred.</summary>
+        public void LevelView()
+        {
+            pitch = 0f;
+            Head.localRotation = Quaternion.identity;
+        }
+
         void UpdateDesktop()
         {
             Vector2 look = input.LookDelta;

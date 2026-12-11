@@ -17,9 +17,11 @@ namespace MagicalLocomotion
     public partial class VerdantVine
     {
         /// <summary>How fast the growth front moves away in the held direction (m/s).</summary>
-        public static float GrowthFrontSpeed = 3f;
+        public static float GrowthFrontSpeed = 1.5f;
+        /// <summary>How fast holding makes the growth lusher (bigger plants, more of them, taller species); 1 = the old pace.</summary>
+        public static float GrowthPace = 0.5f;
         public static float MaxGrowthReach = 30f;
-        const float SproutInterval = 0.09f;
+        const float SproutInterval = 0.16f;
         const float DensityInterval = 0.25f;
 
         bool growing;
@@ -29,7 +31,7 @@ namespace MagicalLocomotion
         /// <summary>0 (bare ground) .. 1 (lush plants all around): how much plant power you have.</summary>
         public float Control { get; private set; }
 
-        public override bool AdvancedStart => L.Input.JumpPressed && !L.Wheel.IsOpen && L.MoveDirFlat().sqrMagnitude > 0.04f;
+        public override bool AdvancedStart => L.Input.JumpPressed && !L.Wheel.IsOpen && (L.MoveDirFlat().sqrMagnitude > 0.04f || L.Input.GripAdvancedHeld);
         public override bool AdvancedBusy => growing;
 
         /// <summary>Returns true while growing plants (then you stand still).</summary>
@@ -38,6 +40,12 @@ namespace MagicalLocomotion
             UpdateControl(dt);
 
             Vector3 dir = L.MoveDirFlat();
+            if (dir.sqrMagnitude <= 0.04f && L.Input.GripAdvancedHeld && !growing)
+            {
+                // Grip + trigger (Quest) needs no stick direction: the plants grow where you look.
+                dir = L.Rig.Head.forward;
+                dir.y = 0f;
+            }
             if (AllowAdvanced && !growing && L.Input.JumpPressed && !L.Wheel.IsOpen && !attached && dir.sqrMagnitude > 0.04f)
             {
                 growing = true;
@@ -59,7 +67,7 @@ namespace MagicalLocomotion
                 return false;
             }
 
-            growHeld += dt;
+            growHeld += dt * GrowthPace;
             // The front follows the direction you hold; with none held it stays and the patch thickens.
             if (dir.sqrMagnitude > 0.04f)
             {

@@ -267,7 +267,7 @@ namespace MagicalLocomotion
         /// <summary>Size when a vine hooked into its area (the 4x-per-second growth starts from here).</summary>
         [System.NonSerialized] public float HookBase;
         /// <summary>How quickly plants catch up with their target size (lower = slower growth).</summary>
-        public static float GrowRate = 2.5f;
+        public static float GrowRate = 1.2f; // (was 2.5: plants now rise about half as fast)
         Renderer[] renderers;
 
         public Renderer[] Renderers => renderers ??= GetComponentsInChildren<Renderer>();

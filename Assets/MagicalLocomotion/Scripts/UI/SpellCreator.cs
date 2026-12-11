@@ -29,11 +29,57 @@ namespace MagicalLocomotion
     public partial class SpellCreator : MonoBehaviour
     {
         const float DesktopDistance = 1.75f;
+        /// <summary>The panel's extent (top bar to the BIND button, both side edges) and its middle, in panel units.</summary>
+        static readonly Vector2 PanelHalfSize = new Vector2(1.62f, 0.9f);
+        static readonly Vector2 PanelCentre = new Vector2(0f, 0.03f);
+
+        /// <summary>Desktop: far enough that the whole panel fits the camera's view, whatever the window's shape.</summary>
+        float FitDistance(Camera cam)
+        {
+            if (cam == null) return DesktopDistance;
+            float v = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            float h = v * Mathf.Max(0.2f, cam.aspect);
+            return Mathf.Max(DesktopDistance, Mathf.Max(PanelHalfSize.x / h, PanelHalfSize.y / v) * 1.06f);
+        }
+
+        // World objects between you and the panel (a tree crown, a bush) are hidden while it is open.
+        readonly List<Renderer> hiddenWorld = new List<Renderer>();
+
+        void HideWorldInTheWay(Vector3 eye, float dist)
+        {
+            ShowHiddenWorld();
+            // A box from just in front of the eye to just behind the panel, as wide and tall as the panel.
+            Vector3 centre = transform.TransformPoint(new Vector3(PanelCentre.x, PanelCentre.y, -dist * 0.5f + 0.4f));
+            Vector3 half = new Vector3(PanelHalfSize.x + 0.3f, PanelHalfSize.y + 0.3f, dist * 0.5f + 0.4f);
+            Quaternion inv = Quaternion.Inverse(transform.rotation);
+            var me = transform;
+            var playerRoot = player.transform;
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (!r.enabled || r is ParticleSystemRenderer || r is LineRenderer || r is TrailRenderer) continue;
+                Transform t = r.transform;
+                if (t.IsChildOf(me) || t.IsChildOf(playerRoot)) continue;
+                Bounds b = r.bounds;
+                if (b.size.sqrMagnitude > 90000f) continue; // the sky, a terrain-sized mesh
+                // The bounds' centre in the panel's frame, against the box grown by the bounds' radius.
+                Vector3 p = inv * (b.center - centre);
+                float rad = b.extents.magnitude;
+                if (Mathf.Abs(p.x) > half.x + rad || Mathf.Abs(p.y) > half.y + rad || Mathf.Abs(p.z) > half.z + rad) continue;
+                r.enabled = false;
+                hiddenWorld.Add(r);
+            }
+        }
+
+        void ShowHiddenWorld()
+        {
+            foreach (var r in hiddenWorld) if (r != null) r.enabled = true;
+            hiddenWorld.Clear();
+        }
         const float XRDistance = 2.0f;
         const float LookViewScale = 0.62f;
         const float WheelRadius = 0.25f;
         const float WheelEmblem = 0.055f;
-        const float HexRadius = 0.075f;
+        const float HexRadius = 0.06f;
         const float MaxDepth = 0.45f;
         const int MaxStrokes = 80;
         const int MaxPoints = 400;
@@ -41,13 +87,18 @@ namespace MagicalLocomotion
         static readonly Rect StageRect = new Rect(-0.8f, -0.68f, 1.4f, 1.36f);
         static readonly Vector3 StagePivot = new Vector3(-0.1f, -0.04f, -0.25f);
         static readonly Vector3 WheelCentre = new Vector3(1.09f, 0.16f, -0.02f);
-        // Slots: BASIC, ADVANCED (the first combo) and, below, SPECIAL 1 and 2 (the merged second combo).
-        static readonly Vector2[] HexPos = { new Vector2(-1.38f, 0.45f), new Vector2(-1.02f, 0.45f), new Vector2(-1.38f, 0.205f), new Vector2(-1.02f, 0.205f) };
+        // Three rows of two: the combo (1 + 2), the merged second combo (3 + 4), and slots 5 + 6 (locked, still to come).
+        static readonly Vector2[] HexPos =
+        {
+            new Vector2(-1.38f, 0.465f), new Vector2(-1.02f, 0.465f),
+            new Vector2(-1.38f, 0.285f), new Vector2(-1.02f, 0.285f),
+            new Vector2(-1.38f, 0.105f), new Vector2(-1.02f, 0.105f),
+        };
         static readonly Vector2 DefaultPathOrbit = new Vector2(0f, -60f);   // (yaw, pitch): a map seen from above
         static readonly Vector2 DefaultLookOrbit = new Vector2(180f, -10f); // facing you
 
-        enum Tab { Elements, Path, Look, Blast, Stats }
-        const int TabCount = 5;
+        enum Tab { Elements, Path, Look, Shape, Blast, Stats }
+        const int TabCount = 6;
         enum Tool { Draw, Erase }
 
         public bool IsOpen { get; private set; }
@@ -60,7 +111,7 @@ namespace MagicalLocomotion
         GameObject elementsGroup, sketchGroup, statsGroup, mirrorMarker;
         Material alpha, additive;
 
-        readonly MagicElement?[] slots = new MagicElement?[4];
+        readonly MagicElement?[] slots = new MagicElement?[6];
         int activeSlot;
         Tab tab;
         Tool tool;
@@ -101,6 +152,10 @@ namespace MagicalLocomotion
             public bool Contains(Vector2 p) => Mathf.Abs(p.x - Pos.x) <= Size.x * 0.5f && Mathf.Abs(p.y - Pos.y) <= Size.y * 0.5f;
         }
         readonly List<Widget> widgets = new List<Widget>();
+
+        // The SHAPE tab: the 3D shapes card at the top of the right column, the list of rides under it.
+        const float ShapeCardY = 0.39f;
+        TextMesh shapeList;
         readonly Widget[] bookRows = new Widget[SpellBook.Capacity];
         Widget hoveredWidget, bindButton;
 
@@ -112,6 +167,8 @@ namespace MagicalLocomotion
         Tool brushPainted = (Tool)(-1);
         int depthShown = int.MinValue;
         int hoveredElement = -1;
+        bool slotFlickLatched;
+        int cursorElement = (int)MagicElement.Water; // the X / Y highlight on the ELEMENTS tab (Quest)
         GameObject[] hexFills;
         LineRenderer[] hexOutlines;
         Transform[] hexContent;
@@ -157,7 +214,7 @@ namespace MagicalLocomotion
             // Top bar with the tabs.
             Card("Top Bar", new Vector2(0f, 0.79f), new Vector2(3.14f, 0.18f), 0.06f, barColor, 0f);
             Text("Title", new Vector2(-1.22f, 0.79f), "SPELL CREATOR", 0.016f, Color.white).fontStyle = FontStyle.Bold;
-            string[] tabNames = { "ELEMENTS", "PATH", "LOOK", "BLAST", "STATS" };
+            string[] tabNames = { "ELEMENTS", "PATH", "LOOK", "SHAPE", "BLAST", "STATS" };
             for (int i = 0; i < TabCount; i++)
             {
                 var t = (Tab)i;
@@ -168,12 +225,12 @@ namespace MagicalLocomotion
             // Left: the spell card and the spell book.
             Card("Spell Card", new Vector2(-1.2f, -0.03f), new Vector2(0.74f, 1.3f), 0.06f, Color.Lerp(MagicPalette.Lavender, MagicPalette.SkyBlue, 0.35f), 0f);
             Text("Card Title", new Vector2(-1.2f, 0.56f), "YOUR SPELL", 0.0085f, ink).fontStyle = FontStyle.Bold;
-            hexFills = new GameObject[4];
-            hexOutlines = new LineRenderer[4];
-            hexContent = new Transform[4];
-            hexLabels = new TextMesh[4];
-            string[] hexNames = { "Hex Basic", "Hex Advanced", "Hex Special 1", "Hex Special 2" };
-            for (int i = 0; i < 4; i++)
+            hexFills = new GameObject[HexPos.Length];
+            hexOutlines = new LineRenderer[HexPos.Length];
+            hexContent = new Transform[HexPos.Length];
+            hexLabels = new TextMesh[HexPos.Length];
+            string[] hexNames = { "Hex Basic", "Hex Advanced", "Hex Special 1", "Hex Special 2", "Hex Slot 5", "Hex Slot 6" };
+            for (int i = 0; i < HexPos.Length; i++)
             {
                 var h = new GameObject(hexNames[i]).transform;
                 h.SetParent(root, false);
@@ -184,22 +241,24 @@ namespace MagicalLocomotion
                 hexContent[i] = new GameObject("Content").transform;
                 hexContent[i].SetParent(h, false);
                 hexContent[i].localPosition = new Vector3(0f, 0f, -0.006f);
-                hexLabels[i] = Text("Hex Label", HexPos[i] + new Vector2(0f, -0.115f), "", 0.0045f, ink);
+                hexLabels[i] = Text("Hex Label", HexPos[i] + new Vector2(0f, -0.088f), "", 0.004f, ink);
             }
             Text("Plus", (HexPos[0] + HexPos[1]) * 0.5f, "+", 0.013f, ink);
             Text("Plus Merge", (HexPos[2] + HexPos[3]) * 0.5f, "+", 0.013f, ink);
-            comboNames = new TextMesh[2];
-            comboNames[0] = Text("Combo 1", new Vector2(-1.2f, 0.4f), "", 0.0045f, soft);
-            comboNames[1] = Text("Combo 2", new Vector2(-1.2f, 0.155f), "", 0.0045f, soft);
-            spellName = Text("Spell Name", new Vector2(-1.2f, 0.012f), "", 0.0115f, ink);
+            Text("Plus Slots 5 6", (HexPos[4] + HexPos[5]) * 0.5f, "+", 0.013f, ink);
+            comboNames = new TextMesh[3];
+            comboNames[0] = Text("Combo 1", new Vector2(-1.2f, 0.42f), "", 0.0045f, soft);
+            comboNames[1] = Text("Combo 2", new Vector2(-1.2f, 0.24f), "", 0.0045f, soft);
+            comboNames[2] = Text("Combo 3", new Vector2(-1.2f, 0.06f), "", 0.0045f, soft);
+            spellName = Text("Spell Name", new Vector2(-1.2f, -0.075f), "", 0.0105f, ink);
             spellName.fontStyle = FontStyle.Bold;
-            recipe = Text("Recipe", new Vector2(-1.2f, -0.045f), "", 0.0048f, soft);
-            moves = Text("Moves", new Vector2(-1.2f, -0.11f), "", 0.0042f, soft);
-            Text("Book Title", new Vector2(-1.2f, -0.175f), "SPELL BOOK", 0.0068f, ink).fontStyle = FontStyle.Bold;
+            recipe = Text("Recipe", new Vector2(-1.2f, -0.12f), "", 0.0048f, soft);
+            moves = Text("Moves", new Vector2(-1.2f, -0.16f), "", 0.0042f, soft);
+            Text("Book Title", new Vector2(-1.2f, -0.205f), "SPELL BOOK", 0.0068f, ink).fontStyle = FontStyle.Bold;
             for (int i = 0; i < SpellBook.Capacity; i++)
             {
                 int index = i;
-                bookRows[i] = Btn("", new Vector2(-1.2f, -0.23f - i * 0.055f), new Vector2(0.66f, 0.048f), MagicPalette.Mist,
+                bookRows[i] = Btn("", new Vector2(-1.2f, -0.25f - i * 0.048f), new Vector2(0.66f, 0.044f), MagicPalette.Mist,
                     () => LoadSpell(index), () => SpellBook.Get(index) != null, null, 0.0052f);
             }
 
@@ -227,9 +286,9 @@ namespace MagicalLocomotion
             }
             hoverName = Text("Hover Name", new Vector2(WheelCentre.x, WheelCentre.y + 0.01f), "", 0.0085f, ink, elementsGroup.transform);
             hoverHint = Text("Hover Hint", new Vector2(1.09f, -0.24f), "", 0.0052f, soft, elementsGroup.transform);
-            Text("Pick Help", new Vector2(1.09f, -0.47f), "Click an element to put it in the\nselected slot. Click a slot to select it.\n\nMERGE: fill the two lower slots with a\nsecond combo for a four-element spell.\nThen draw its PATH and LOOK.", 0.0047f, soft, elementsGroup.transform);
+            Text("Pick Help", new Vector2(1.09f, -0.47f), "Click an element to put it in the\nselected slot. Click a slot to select it.\nQuest: X / Y move the highlight, left\ngrip picks it and goes on to the next slot\n(1, 2, then 3 to 6 to merge); right stick = slot.\n\nBind after 2 elements, after 4 for a four-\nelement spell, or after 6 for a six-element one.", 0.0047f, soft, elementsGroup.transform);
             Btn("Unmerge", new Vector2(1.09f, -0.625f), new Vector2(0.5f, 0.07f), MagicPalette.Peach, Unmerge,
-                () => tab == Tab.Elements && (slots[2] != null || slots[3] != null), null, 0.006f);
+                () => tab == Tab.Elements && Merging, null, 0.006f);
 
             sketchGroup = Group("Sketch");
             sketchTitle = Text("Sketch Title", new Vector2(1.09f, 0.56f), "", 0.0075f, ink, sketchGroup.transform);
@@ -390,7 +449,8 @@ namespace MagicalLocomotion
         }
 
         /// <summary>True when the slots make a complete spell (like CurrentSpell() != null, without building one).</summary>
-        bool SpellReady => slots[0] != null && slots[1] != null && (!Merging || (slots[2] != null && slots[3] != null));
+        bool SpellReady => slots[0] != null && slots[1] != null && (!Merging || (slots[2] != null && slots[3] != null))
+            && (!SixMerging || (slots[4] != null && slots[5] != null));
 
         TextMesh Text(string name, Vector2 pos, string text, float size, Color color, Transform parent = null, TextAnchor anchor = TextAnchor.MiddleCenter)
         {
@@ -437,12 +497,15 @@ namespace MagicalLocomotion
             slots[1] = spell != null ? spell.B : (MagicElement?)null;
             slots[2] = spell?.C;
             slots[3] = spell?.D;
+            slots[4] = spell?.E;
+            slots[5] = spell?.F;
             activeSlot = slots[0] == null ? 0 : 1;
             sketch = spell?.Sketch?.Clone() ?? new SpellSketch();
             undo.Clear();
             redo.Clear();
             depth = 0f;
             hoveredElement = -1;
+            cursorElement = (int)MagicElement.Water;
             SetTab(Tab.Elements);
 
             bool xr = player.Input.XRActive;
@@ -452,12 +515,15 @@ namespace MagicalLocomotion
                 Cursor.visible = true;
             }
 
+            if (!xr) player.Rig.LevelView(); // the panel is level: look straight at it
             Transform head = player.Rig.Head;
             Vector3 fwd = Vector3.ProjectOnPlane(head.forward, Vector3.up);
             if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.forward;
             fwd.Normalize();
-            float dist = xr ? XRDistance : DesktopDistance;
-            transform.SetPositionAndRotation(head.position + fwd * dist + Vector3.down * 0.03f, Quaternion.LookRotation(fwd));
+            float dist = xr ? XRDistance : FitDistance(player.Rig.Camera);
+            // The panel's middle (PanelCentre) at eye height.
+            transform.SetPositionAndRotation(head.position + fwd * dist - Vector3.up * PanelCentre.y, Quaternion.LookRotation(fwd));
+            HideWorldInTheWay(head.position, dist);
             root.gameObject.SetActive(true);
             root.localScale = Vector3.one * 0.01f;
             RebuildLines();
@@ -473,6 +539,7 @@ namespace MagicalLocomotion
             CancelBlastLine();
             IsOpen = false;
             root.gameObject.SetActive(false);
+            ShowHiddenWorld();
             if (!player.Input.XRActive)
             {
                 Cursor.lockState = CursorLockMode.Locked;
@@ -512,7 +579,18 @@ namespace MagicalLocomotion
 
             if (input.BackPressed) { Close(); return; }
             if (input.JumpPressed) { Bind(); return; }
-            if (input.Cycle != 0) SetTab((Tab)(((int)tab + (input.Cycle > 0 ? 1 : TabCount - 1)) % TabCount));
+            // Quest, ELEMENTS tab: X / Y move the highlight round the element wheel (X clockwise, Y counter-
+            // clockwise, starting at Water); elsewhere they change the tab.
+            bool xrElements = input.XRActive && tab == Tab.Elements;
+            if (input.Cycle != 0)
+            {
+                if (xrElements)
+                {
+                    cursorElement = (cursorElement + (input.Cycle < 0 ? 1 : 7)) % 8;
+                    input.Haptic(false, 0.25f, 0.03f);
+                }
+                else SetTab((Tab)(((int)tab + (input.Cycle > 0 ? 1 : TabCount - 1)) % TabCount));
+            }
             if (DesktopKeys()) return; // X closed the panel
 
             UpdateOrbitAndDepth(dt);
@@ -530,17 +608,46 @@ namespace MagicalLocomotion
             if (tab == Tab.Elements && pointerValid && over == null)
                 for (int i = 0; i < wheelDiscs.Length; i++)
                     if (((Vector2)(WheelCentre + DirFor(i) * WheelRadius) - pointer).magnitude < WheelEmblem * 1.5f) { el = i; break; }
+            // Quest, ELEMENTS tab, no pointing needed: the highlight (X / Y, or tilt the left stick toward an
+            // element) shows what the LEFT GRIP puts in the slot, moving on to the next slot; flick the right
+            // stick left / right to change the slot. Pointing at a disc lights that one instead.
+            bool stickPick = false;
+            if (xrElements)
+            {
+                Vector2 s = input.UiPointer;
+                if (s.magnitude > 0.5f)
+                {
+                    float a = Mathf.Atan2(s.x, s.y) * Mathf.Rad2Deg; // clockwise from the top, like DirFor
+                    cursorElement = el = Mathf.RoundToInt(Mathf.Repeat(a, 360f) / 45f) % 8;
+                    stickPick = true;
+                }
+                if (el < 0) el = cursorElement;
+                float rx = input.RawRightStick.x;
+                if (!slotFlickLatched && Mathf.Abs(rx) > 0.7f)
+                {
+                    slotFlickLatched = true;
+                    activeSlot = (activeSlot + (rx > 0f ? 1 : 5)) % 6;
+                    input.Haptic(true, 0.3f, 0.04f);
+                    RefreshAll();
+                }
+                else if (Mathf.Abs(rx) < 0.3f) slotFlickLatched = false;
+            }
             if (el != hoveredElement)
             {
                 hoveredElement = el;
                 if (el >= 0) input.Haptic(true, 0.2f, 0.03f);
                 RefreshHover();
             }
+            if (xrElements && input.LeftGripPressed && hoveredElement >= 0) Pick((MagicElement)hoveredElement);
+            // SHAPE on Quest: the left grip steps through the 3D shapes (None, Sphere ... Cube), no pointing needed.
+            if (input.XRActive && tab == Tab.Shape && input.LeftGripPressed)
+                SetVehicle(((sketch.HasVehicle ? sketch.Vehicle : 0) + 1) % SpellSketch.VehicleLabels.Length);
 
             if (pressed && liveStroke == null && blastLive == null && !dragging)
             {
                 int hex = HexUnderPointer();
-                if (over != null) over.Click?.Invoke();
+                if (stickPick) Pick((MagicElement)hoveredElement); // the stick's choice wins over wherever the controller points
+                else if (over != null) over.Click?.Invoke();
                 else if (hex >= 0) { activeSlot = hex; if (tab != Tab.Elements) SetTab(Tab.Elements); RefreshAll(); }
                 else if (hoveredElement >= 0) Pick((MagicElement)hoveredElement);
                 else if ((tab == Tab.Path || tab == Tab.Look) && brushInStage)
@@ -580,8 +687,9 @@ namespace MagicalLocomotion
             if (kb.digit1Key.wasPressedThisFrame) SetTab(Tab.Elements);
             if (kb.digit2Key.wasPressedThisFrame) SetTab(Tab.Path);
             if (kb.digit3Key.wasPressedThisFrame) SetTab(Tab.Look);
-            if (kb.digit4Key.wasPressedThisFrame) SetTab(Tab.Blast);
-            if (kb.digit5Key.wasPressedThisFrame) SetTab(Tab.Stats);
+            if (kb.digit4Key.wasPressedThisFrame) SetTab(Tab.Shape);
+            if (kb.digit5Key.wasPressedThisFrame) SetTab(Tab.Blast);
+            if (kb.digit6Key.wasPressedThisFrame) SetTab(Tab.Stats);
             return false;
         }
 
@@ -593,8 +701,8 @@ namespace MagicalLocomotion
             float push = 0f;
             if (input.XRActive)
             {
-                turn = input.UiPointer * 110f * dt;
-                push = input.RawRightStick.y * 0.5f * dt;
+                if (tab != Tab.Elements) turn = input.UiPointer * 110f * dt; // on ELEMENTS the sticks pick elements and slots
+                if (tab != Tab.Elements) push = input.RawRightStick.y * 0.5f * dt;
             }
             else
             {
@@ -663,14 +771,17 @@ namespace MagicalLocomotion
         int HexUnderPointer()
         {
             if (!pointerValid) return -1;
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < HexPos.Length; i++)
                 if ((HexPos[i] - pointer).magnitude < HexRadius * 1.1f) return i;
             return -1;
         }
 
         // ================================================================== elements
 
-        bool Merging => slots[2] != null || slots[3] != null;
+        /// <summary>Four elements or more: slots 3 to 6 have something in them.</summary>
+        bool Merging => slots[2] != null || slots[3] != null || SixMerging;
+        /// <summary>Six elements: slots 5 and 6 have something in them.</summary>
+        bool SixMerging => slots[4] != null || slots[5] != null;
 
         /// <summary>The spell the slots make, or null while a slot it needs is empty.</summary>
         CustomSpell CurrentSpell()
@@ -678,43 +789,52 @@ namespace MagicalLocomotion
             if (slots[0] == null || slots[1] == null) return null;
             if (!Merging) return new CustomSpell(slots[0].Value, slots[1].Value);
             if (slots[2] == null || slots[3] == null) return null;
-            return new CustomSpell(slots[0].Value, slots[1].Value, slots[2].Value, slots[3].Value);
+            if (!SixMerging) return new CustomSpell(slots[0].Value, slots[1].Value, slots[2].Value, slots[3].Value);
+            if (slots[4] == null || slots[5] == null) return null;
+            return new CustomSpell(slots[0].Value, slots[1].Value, slots[2].Value, slots[3].Value, slots[4].Value, slots[5].Value);
         }
 
         /// <summary>The slots whose elements the special uses (the lower pair once merging).</summary>
-        int SpecialFirstSlot => Merging ? 2 : 0;
-        int SpecialSecondSlot => Merging ? 3 : 1;
+        int SpecialFirstSlot => SixMerging ? 4 : Merging ? 2 : 0;
+        int SpecialSecondSlot => SixMerging ? 5 : Merging ? 3 : 1;
 
         void Pick(MagicElement e)
         {
             // An element is in one slot at most: picking one that is already in another slot swaps them.
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < slots.Length; i++)
                 if (i != activeSlot && slots[i] == e) slots[i] = slots[activeSlot];
             slots[activeSlot] = e;
             player.Fx.Burst(wheelDiscs[(int)e].position, ElementDatabase.Get(e), 30, 1.2f, size: 0.03f);
             player.Input.Haptic(true, 0.45f, 0.06f);
-            // On to the next empty slot of the combo being filled.
+            // On to the next slot: 1 -> 2 -> 3 -> ... -> 6 (bind after two, four or six). A slot whose partner in
+            // its pair (3 and 4, 5 and 6) is still empty goes there first.
             if (slots[0] == null) activeSlot = 0;
             else if (slots[1] == null) activeSlot = 1;
-            else if (activeSlot >= 2 && slots[5 - activeSlot] == null) activeSlot = 5 - activeSlot;
+            else if (activeSlot >= 2 && slots[activeSlot ^ 1] == null) activeSlot ^= 1;
+            else if (activeSlot < slots.Length - 1) activeSlot++;
+            if (SpellReady && !sketch.HasVehicle) ShowStatus("Spell ready: pick a 3D shape to ride on the SHAPE tab, or bind");
             RebuildLines(); // stroke colours follow the elements
             RefreshAll();
         }
 
         void Unmerge()
         {
-            slots[2] = slots[3] = null;
-            if (activeSlot >= 2) activeSlot = 1;
+            // One step back: six elements to four, four to two.
+            bool six = SixMerging;
+            if (six) slots[4] = slots[5] = null;
+            else slots[2] = slots[3] = null;
+            int last = six ? 3 : 1;
+            if (activeSlot > last) activeSlot = last;
             player.Input.Haptic(true, 0.35f, 0.05f);
-            ShowStatus("Back to a two-element spell");
+            ShowStatus(six ? "Back to a four-element spell" : "Back to a two-element spell");
             RebuildLines();
             RefreshAll();
         }
 
-        /// <summary>Random elements: two, or four when merging.</summary>
+        /// <summary>Random elements: two, or four / six when merging.</summary>
         void Randomize()
         {
-            int n = Merging ? 4 : 2;
+            int n = SixMerging ? 6 : Merging ? 4 : 2;
             var pool = new List<int>();
             for (int i = 0; i < ElementDatabase.Count; i++) pool.Add(i);
             for (int i = 0; i < n; i++)
@@ -737,6 +857,8 @@ namespace MagicalLocomotion
             slots[1] = spell.B;
             slots[2] = spell.C;
             slots[3] = spell.D;
+            slots[4] = spell.E;
+            slots[5] = spell.F;
             activeSlot = 1;
             sketch = spell.Sketch?.Clone() ?? new SpellSketch();
             undo.Clear();
@@ -753,8 +875,10 @@ namespace MagicalLocomotion
             if (made == null)
             {
                 bool half = slots[0] != null && slots[1] != null;
-                ShowStatus(half ? "Pick a fourth element for the merge, or Unmerge" : "Pick two elements first");
-                if (half) activeSlot = slots[2] == null ? 2 : 3;
+                int empty = 0;
+                while (empty < slots.Length && slots[empty] != null) empty++;
+                ShowStatus(half ? "Fill slot " + (empty + 1) + " for the merge, or Unmerge" : "Pick two elements first");
+                if (half) activeSlot = empty;
                 if (tab != Tab.Elements) SetTab(Tab.Elements);
                 else RefreshAll();
                 player.Input.Haptic(true, 0.6f, 0.12f);
@@ -973,8 +1097,8 @@ namespace MagicalLocomotion
 
         void RefreshSlots()
         {
-            string[] roles = { "BASIC", "ADVANCED", "SPECIAL 1", "SPECIAL 2" };
-            for (int i = 0; i < 4; i++)
+            string[] roles = { "BASIC", "ADVANCED", "SPECIAL 1", "SPECIAL 2", "SPECIAL 3", "SPECIAL 4" };
+            for (int i = 0; i < slots.Length; i++)
             {
                 for (int k = hexContent[i].childCount - 1; k >= 0; k--) Destroy(hexContent[i].GetChild(k).gameObject);
                 if (slots[i] is MagicElement e)
@@ -988,19 +1112,27 @@ namespace MagicalLocomotion
                 }
                 else
                 {
+                    // Optional: 3 and 4 until merging, 5 and 6 until merging those too.
+                    bool optional = i >= 4 ? !SixMerging : i >= 2 && !Merging;
                     bool mergeSlot = i >= 2;
                     MagicBuild.SetDiscColors(hexFills[i], new Color(0.95f, 0.95f, 1f, mergeSlot ? 0.5f : 0.9f), new Color(0.8f, 0.8f, 0.9f, mergeSlot ? 0.5f : 0.9f));
-                    var q = MagicBuild.Text("?", hexContent[i], mergeSlot && !Merging ? "+" : "?", 0.02f, MagicPalette.Plum);
+                    var q = MagicBuild.Text("?", hexContent[i], optional ? "+" : "?", 0.02f, MagicPalette.Plum);
                     q.fontStyle = FontStyle.Bold;
-                    hexLabels[i].text = mergeSlot && !Merging ? "MERGE\n(optional)" : Merging ? SlotKey(i) : roles[i];
+                    hexLabels[i].text = optional ? (i >= 4 ? "MERGE 5 + 6\n(optional)" : "MERGE\n(optional)") : Merging ? SlotKey(i) : roles[i];
                 }
             }
             comboNames[0].text = slots[0] != null && slots[1] != null ? SpellCombos.NameOf(slots[0].Value, slots[1].Value) : "";
             comboNames[1].text = slots[2] != null && slots[3] != null ? SpellCombos.NameOf(slots[2].Value, slots[3].Value) : "";
+            comboNames[2].text = slots[4] != null && slots[5] != null ? SpellCombos.NameOf(slots[4].Value, slots[5].Value) : "";
         }
 
         /// <summary>A four-element spell's fixed button for slot i, for this device ("Z", "L trigger" ...).</summary>
-        string SlotKey(int i) => (player != null && player.Input.XRActive ? CustomSpell.QuadKeysXR : CustomSpell.QuadKeysDesktop)[i];
+        string SlotKey(int i)
+        {
+            bool xr = player != null && player.Input.XRActive;
+            if (SixMerging) return (xr ? CustomSpell.HexKeysXR : CustomSpell.HexKeysDesktop)[i];
+            return i < 4 ? (xr ? CustomSpell.QuadKeysXR : CustomSpell.QuadKeysDesktop)[i] : "";
+        }
 
         void RefreshHover()
         {
@@ -1033,7 +1165,24 @@ namespace MagicalLocomotion
                     // (the special is on the HOW card)
                     + (sketch.ReplacesTrigger ? "  |  V: " + sketch.TriggerName : ""), 46);
                 statsBody.text = spell.StatsText();
-                if (spell.IsQuad)
+                if (spell.IsHexa)
+                {
+                    // Six elements: 1 and 2 basic moves, 3 and 4 advanced moves, 5 + 6 together, V the merged ride.
+                    var sb = new System.Text.StringBuilder();
+                    sb.Append(Wrap(CustomSpell.HexKeys[0] + ": " + LiveBasicName(spell.A) + " (" + ElementDatabase.Get(spell.A).DisplayName + ")", 58));
+                    sb.Append("\n").Append(Wrap(CustomSpell.HexKeys[1] + ": " + LiveBasicName(spell.B) + " (" + ElementDatabase.Get(spell.B).DisplayName + ")", 58));
+                    for (int i = 2; i < 4; i++)
+                        sb.Append("\n").Append(Wrap(CustomSpell.HexKeys[i] + ": " + ElementMoves.Advanced(spell.ElementAt(i))
+                            + " (" + ElementDatabase.Get(spell.ElementAt(i)).DisplayName + ")", 58));
+                    sb.Append("\n").Append(Wrap(CustomSpell.HexKeys[4] + ": " + ElementMoves.Advanced(spell.E.Value) + " + "
+                        + ElementMoves.Advanced(spell.F.Value) + " together", 58));
+                    if (sketch.ReplacesTrigger)
+                        sb.Append("\n\n").Append(Wrap(LiveShapeLine(spell), 58) + "\n" + LiveShapeRoles(spell));
+                    else
+                        sb.Append("\n\n").Append(Wrap("V (hold right stick): pick a 3D shape on LOOK to ride all six merged", 58));
+                    howBody.text = sb.ToString();
+                }
+                else if (spell.IsQuad)
                 {
                     // One fixed button per element, the same in every four-element spell.
                     var sb = new System.Text.StringBuilder();
@@ -1058,11 +1207,12 @@ namespace MagicalLocomotion
                 spellName.text = "NEW SPELL";
                 spellName.color = MagicPalette.Plum;
                 string Slot(int i) => slots[i] != null ? ElementDatabase.Get(slots[i].Value).DisplayName : "?";
-                recipe.text = Slot(0) + "  +  " + Slot(1) + (Merging ? "  +  " + Slot(2) + "  +  " + Slot(3) : "");
-                moves.text = slots[0] != null && slots[1] != null ? "Pick a fourth element, or Unmerge" : "Pick two elements";
+                recipe.text = Slot(0) + "  +  " + Slot(1) + (Merging ? "  +  " + Slot(2) + "  +  " + Slot(3) : "")
+                    + (SixMerging ? "  +  " + Slot(4) + "  +  " + Slot(5) : "");
+                moves.text = slots[0] != null && slots[1] != null ? "Fill the merge slots in pairs, or Unmerge" : "Pick two elements";
                 statsBody.text = "Light elements (Air, Fire, Light, Electricity)\ngive POWER: speed, acceleration, air control\n\n"
                     + "Heavy elements (Earth, Water, Nature, Darkness)\ngive CONTROL: steadiness, friction, gravity\n\nGravity: both multiplied.\n\n"
-                    + "FOUR elements (merged): all four added.";
+                    + "FOUR elements (merged): all four added.\nSIX: Fire > Light > Electricity > Air give\nacceleration, speed, air control, steadiness;\nWater + Darkness gravity, Earth + Nature steadiness.";
                 howBody.text = "";
             }
 
@@ -1078,7 +1228,10 @@ namespace MagicalLocomotion
                     stageTitle.text = "PATH  -  the line your special move flies you along  (a square = 9 m)";
                     break;
                 case Tab.Look:
-                    stageTitle.text = "LOOK  -  the shape that glows around you while you cast";
+                    stageTitle.text = "LOOK  -  the glow you draw around you while you cast";
+                    break;
+                case Tab.Shape:
+                    stageTitle.text = "SHAPE  -  the 3D shape you ride on V (hold the right stick)";
                     break;
                 case Tab.Blast:
                     stageTitle.text = "BLAST  -  the shape you ride on V, like a wave  (a square = 2 m)";
@@ -1089,12 +1242,11 @@ namespace MagicalLocomotion
                 ? "Draw on the plane through the stage. Each\nstroke continues the path from its end, and\nit always starts at you (the gold arrow is\nwhere you face).\n\nTurn the stage to draw up, down and around.\nSHIFT + TAB + SPACE flies it, then the\nspecial's last advanced move finishes."
                 : (sketch.HasVehicle
                     ? Wrap("3D " + SpellSketch.VehicleLabels[sketch.Vehicle].ToUpperInvariant() + ": " + SpellSketch.VehicleMoves[sketch.Vehicle] + " - " + SpellSketch.VehicleHow[sketch.Vehicle] + ".", 46)
-                    : "Draw lines around the figure: they glow around\nyou when you cast. Mirror copies each line.\nPick a 3D shape to travel inside it.");
-            // On LOOK the help sits under the 3D SHAPE rows.
-            sketchHelp.transform.localPosition = new Vector3(0.68f, tab == Tab.Look ? -0.51f : -0.24f, sketchHelp.transform.localPosition.z);
+                    : "Draw lines around the figure: they glow around\nyou when you cast. Mirror copies each line.\nThe SHAPE tab has the 3D shapes you ride.");
+
             hint.text = player != null && player.Input.XRActive
-                ? "Trigger: pick / draw     Left stick: turn the stage     Right stick: draw plane nearer / farther     X / Y: tabs     A: bind     B: close"
-                : "Click: pick / draw     Right-drag or arrows: turn the stage     Scroll: draw plane nearer / farther     Z / Y: undo / redo     M: mirror     1-5 or Q / E: tabs     Space: bind     X or Esc: close";
+                ? (tab == Tab.Shape ? "Left grip: next 3D shape     " : "") + "Trigger: pick / draw     Left stick: turn the stage     Right stick: draw plane nearer / farther     X / Y: tabs     A: bind     B: close"
+                : "Click: pick / draw     Right-drag or arrows: turn the stage     Scroll: draw plane nearer / farther     Z / Y: undo / redo     M: mirror     1-6 or Q / E: tabs     Space: bind     X or Esc: close";
         }
 
         static string SpecialLine(CustomSpell spell)
@@ -1103,7 +1255,7 @@ namespace MagicalLocomotion
             return "SPECIAL (Shift + Tab + Space): " + (sk != null && sk.HasPath
                 ? "your drawn path, then " + ElementMoves.Advanced(spell.SpecialSecond)
                 : ElementMoves.Advanced(spell.SpecialFirst) + " into " + ElementMoves.Advanced(spell.SpecialSecond))
-                + ", " + (spell.IsQuad ? "all four" : "both") + " elements' stats added";
+                + ", " + spell.AllWord + " elements' stats added";
         }
 
         void RefreshBook()
@@ -1173,7 +1325,7 @@ namespace MagicalLocomotion
                     }
                 }
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < slots.Length; i++)
             {
                 bool sel = i == activeSlot;
                 float pulse = sel ? 0.7f + 0.3f * Mathf.Sin(t * 5f) : 0.6f;

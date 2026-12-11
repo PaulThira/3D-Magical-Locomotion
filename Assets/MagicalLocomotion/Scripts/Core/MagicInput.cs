@@ -144,6 +144,56 @@ namespace MagicalLocomotion
         public bool SpecialKeyHeld { get; private set; }
         bool leftTriggerLatched, rightGripLatched;
 
+        /// <summary>
+        /// Set each frame by MagicLocomotion while a single element is in use (no spell). On Quest, squeezing the
+        /// right grip and then pulling the right trigger plays that element's advanced move (what Tab does on
+        /// desktop) instead of its simple move; clicking both sticks still works too.
+        /// </summary>
+        public bool GripTriggerIsAdvanced { get; set; }
+        /// <summary>Which desktop keys grip + trigger stands in for: the advanced move's own buttons.</summary>
+        public enum GripMove
+        {
+            Tab,         // Fire bomb, storm ride, river form, nuclear light
+            Space,       // Nature's plant growth, Light's prism dash on the ground, Air's flight (hold = climb)
+            ShiftSpace,  // Earth's meteor dive in the air
+            MoonAim,     // Darkness at night: hold = aim (Shift), let go = teleport (Space)
+        }
+        /// <summary>Set with <see cref="GripTriggerIsAdvanced"/>: what grip + trigger presses for the element.</summary>
+        public GripMove GripTriggerMove { get; set; }
+        /// <summary>Grip + trigger is being held as the advanced move right now (Quest).</summary>
+        public bool GripAdvancedHeld => gripTriggerLatched && rightGripLatched;
+
+        /// <summary>The 2nd element's basic move starts on <paramref name="down"/> and lasts while <paramref name="held"/>.</summary>
+        void SetSecondCast(bool down, bool held)
+        {
+            bool was = secondLatched;
+            if (down) secondLatched = true;
+            if (!held) secondLatched = false;
+            SecondCastHeld = secondLatched;
+            SecondCastPressed = secondLatched && !was;
+            SecondCastReleased = was && !secondLatched;
+        }
+
+        // ------------------------------------------------------------------ six-element spells
+        /// <summary>Set by MagicLocomotion while a six-element spell is active: its own buttons below.</summary>
+        public bool HexaMode { get; set; }
+        /// <summary>
+        /// A six-element spell's button this frame: 3 or 4 (that element's advanced move: R grip + R trigger,
+        /// R grip + L trigger; desktop X, C) or 5 (elements 5 and 6 together: left stick click; desktop G), else -1.
+        /// </summary>
+        public int HexPressed { get; private set; } = -1;
+        /// <summary>The 2nd element's basic move (left trigger alone; desktop Z), read like the trigger.</summary>
+        public bool SecondCastHeld { get; private set; }
+        public bool SecondCastPressed { get; private set; }
+        public bool SecondCastReleased { get; private set; }
+        bool secondLatched;
+        bool gripTriggerLatched;
+        GripMove gripKind;
+
+        /// <summary>Left grip squeezed this frame (Quest), also while a panel is open: the Spell Creator picks with it.</summary>
+        public bool LeftGripPressed { get; private set; }
+        bool leftGripPrev;
+
         /// <summary>The right thumbstick as it is, also in a panel (Quest only; zero on desktop).</summary>
         public Vector2 RawRightStick => XRActive && xrTurn != null ? xrTurn.ReadValue<Vector2>() : Vector2.zero;
 
@@ -247,6 +297,8 @@ namespace MagicalLocomotion
             SlotPressed = -1;
             SpecialKeyPressed = false;
             SpecialKeyHeld = false;
+            LeftGripPressed = false;
+            HexPressed = -1;
 
             if (XRActive) ReadXR();
             else ReadDesktop();
@@ -326,13 +378,16 @@ namespace MagicalLocomotion
             float grip = xrGrip.ReadValue<float>();
             if (!gripLatched && grip > 0.6f) gripLatched = true;
             else if (gripLatched && grip < 0.35f) gripLatched = false;
+            LeftGripPressed = gripLatched && !leftGripPrev;
+            leftGripPrev = gripLatched;
             WheelHeld = WheelFromButton(gripLatched);
 
             float trig = xrTrigger.ReadValue<float>();
             if (!triggerLatched && trig > 0.55f) triggerLatched = true;
             else if (triggerLatched && trig < 0.3f) triggerLatched = false;
             CastHeld = triggerLatched && !WheelHeld;
-            WheelClickPressed = triggerLatched && !triggerPrev;
+            bool triggerDown = triggerLatched && !triggerPrev;
+            WheelClickPressed = triggerDown;
             triggerPrev = triggerLatched;
 
             if (xrPrev.WasPressedThisFrame()) Cycle = -1;
@@ -355,6 +410,55 @@ namespace MagicalLocomotion
             else if (xrStickL.WasPressedThisFrame()) SlotPressed = 3;
             SpecialKeyPressed = xrStickR.WasPressedThisFrame() && !xrStickL.IsPressed(); // not the both-sticks chord
             SpecialKeyHeld = xrStickR.IsPressed() && !xrStickL.IsPressed(); // both sticks = the bomb chord
+
+            // Six-element spells: the right grip is the modifier. L trigger alone = the 2nd element's basic move,
+            // R grip + R trigger = element 3, R grip + L trigger = element 4, left stick click = 5 and 6 together.
+            if (HexaMode && !UiMode && !WheelHeld)
+            {
+                SlotPressed = -1; // not the four-element buttons
+                bool ltDown = leftTriggerLatched && !ltWas;
+                if (triggerDown && rightGripLatched) { HexPressed = 3; CastHeld = false; }
+                else if (ltDown && rightGripLatched) HexPressed = 4;
+                else if (xrStickL.WasPressedThisFrame() && !xrStickR.IsPressed()) HexPressed = 5;
+                SetSecondCast(ltDown && !rightGripLatched, leftTriggerLatched);
+            }
+            else SetSecondCast(false, false);
+
+            // Single elements: right grip + right trigger is the advanced move. The grip must be squeezed when the
+            // trigger goes down, so a simple move already under way is not cut short; it lasts while both are held.
+            if (GripTriggerIsAdvanced && !UiMode && !WheelHeld)
+            {
+                bool wasLatched = gripTriggerLatched;
+                if (triggerDown && rightGripLatched) { gripTriggerLatched = true; gripKind = GripTriggerMove; }
+                if (!triggerLatched) gripTriggerLatched = false;
+                if (gripTriggerLatched)
+                {
+                    CastHeld = false; // the trigger is not the simple move this time
+                    bool held = rightGripLatched;
+                    switch (gripKind)
+                    {
+                        case GripMove.Tab:
+                            bombChord = bombChord || held;
+                            break;
+                        case GripMove.Space:
+                        case GripMove.ShiftSpace:
+                            if (!held) break;
+                            if (gripKind == GripMove.ShiftSpace) ModifierHeld = true;
+                            JumpHeld = true;
+                            if (triggerDown) JumpPressed = true;
+                            break;
+                        case GripMove.MoonAim:
+                            if (held) ModifierHeld = true; // aiming
+                            break;
+                    }
+                }
+                else if (wasLatched && gripKind == GripMove.MoonAim && rightGripLatched)
+                {
+                    ModifierHeld = true; // let go of the trigger: teleport where you aimed
+                    JumpPressed = true;
+                }
+            }
+            else gripTriggerLatched = false;
         }
 
         void ReadDesktop()
@@ -423,8 +527,18 @@ namespace MagicalLocomotion
             if (kb.qKey.wasPressedThisFrame) Cycle = -1;
             if (kb.eKey.wasPressedThisFrame) Cycle = +1;
 
+            // Six-element spells: Z (hold) = the 2nd element's basic move, X / C = elements 3 / 4, G = 5 and 6.
+            if (HexaMode)
+            {
+                if (kb.xKey.wasPressedThisFrame) HexPressed = 3;
+                else if (kb.cKey.wasPressedThisFrame) HexPressed = 4;
+                else if (kb.gKey.wasPressedThisFrame) HexPressed = 5;
+                SetSecondCast(kb.zKey.wasPressedThisFrame, kb.zKey.isPressed);
+            }
+            else SetSecondCast(false, false);
             // Four-element spells' fixed buttons.
-            if (kb.zKey.wasPressedThisFrame) SlotPressed = 1;
+            if (HexaMode) { }
+            else if (kb.zKey.wasPressedThisFrame) SlotPressed = 1;
             else if (kb.xKey.wasPressedThisFrame) SlotPressed = 2;
             else if (kb.cKey.wasPressedThisFrame) SlotPressed = 3;
             SpecialKeyPressed = kb.vKey.wasPressedThisFrame;

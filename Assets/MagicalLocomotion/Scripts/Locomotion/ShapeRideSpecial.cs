@@ -41,7 +41,7 @@ namespace MagicalLocomotion
             ride.AllowAdvanced = false;
             L.SetSpecialMods(Spell.SpecialModifiersFor(Spell.A));
             ride.Enter();
-            int n = Spell.IsQuad ? 4 : 2;
+            int n = Spell.Count;
             for (int i = 0; i < n; i++)
                 Fx.Burst(L.Rig.BodyCenter, E(Spell.ElementAt(i)), 18, 2.5f, true, 0.1f);
             Haptic(0.5f, 0.1f);

@@ -63,6 +63,14 @@ namespace MagicalLocomotion
                 return root;
             }
 
+            if (spell.IsHexa)
+            {
+                // Six elements: three combos, one row each.
+                float ox = radius * 0.3f, oy = radius * 0.5f, q = radius * 0.24f;
+                for (int i = 0; i < 6; i++)
+                    Half(root.transform, ElementDatabase.Get(spell.ElementAt(i)), i % 2 == 0 ? -ox : ox, oy * (1 - i / 2), q, radius, front, alpha);
+                return root;
+            }
             if (spell.IsQuad)
             {
                 // Four elements: the first combo on top, the merged one below.

@@ -156,11 +156,11 @@ namespace MagicalLocomotion
 
             Color dayCol = Color.Lerp(DawnLight, NoonLight, MagicBuild.Smooth01(high));
             sun.color = night ? MoonLight : dayCol;
-            sun.intensity = night ? 0.4f * nightness : Mathf.Lerp(0.35f, 1.25f, MagicBuild.Smooth01(high)) * Mathf.Lerp(0.3f, 1f, dayness);
+            sun.intensity = night ? 0.65f * nightness : Mathf.Lerp(0.35f, 1.25f, MagicBuild.Smooth01(high)) * Mathf.Lerp(0.3f, 1f, dayness);
             sun.shadowStrength = shadowStrength * (night ? 0.6f : 1f);
 
             // Ambient light, fog and sky follow: warm and dim at dawn, bright at noon, blue at night.
-            float light = night ? 0.35f : Mathf.Lerp(0.55f, 1f, MagicBuild.Smooth01(high));
+            float light = night ? 0.52f : Mathf.Lerp(0.55f, 1f, MagicBuild.Smooth01(high)); // nights bright enough to see (and film)
             Color warm = Color.Lerp(new Color(1f, 0.78f, 0.7f), Color.white, MagicBuild.Smooth01(high));
             Color tint = night ? new Color(0.55f, 0.6f, 0.95f) : warm;
             RenderSettings.ambientSkyColor = new Color(0.82f, 0.86f, 1f) * tint * light;

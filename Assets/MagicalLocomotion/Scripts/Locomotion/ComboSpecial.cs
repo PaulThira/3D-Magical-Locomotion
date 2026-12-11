@@ -65,6 +65,9 @@ namespace MagicalLocomotion
         /// </summary>
         public static ComboSpecial SingleMove(MagicElement element) => new MergedSpecial(element);
 
+        /// <summary>Two elements' advanced moves at the same time: a six-element spell's 5th and 6th.</summary>
+        public static ComboSpecial Together(MagicElement a, MagicElement b) => new TogetherSpecial(a, b);
+
         /// <summary>E.g. "Fire Bomb into River Form".</summary>
         public static string NameFor(CustomSpell spell) => spell.Sketch != null && spell.Sketch.HasPath
             ? "Drawn Path into " + ElementMoves.Advanced(spell.SpecialSecond)
@@ -316,5 +319,54 @@ namespace MagicalLocomotion
             }
         }
 
+    }
+}
+
+namespace MagicalLocomotion
+{
+    /// <summary>
+    /// A six-element spell's 5th and 6th elements, triggered together: both advanced moves start at once and run
+    /// side by side, each with its buttons pressed for it in turn every frame. Over when both are done.
+    /// </summary>
+    public class TogetherSpecial : ComboSpecial
+    {
+        readonly MergedSpecial first, second;
+        bool firstOn, secondOn;
+
+        public TogetherSpecial(MagicElement a, MagicElement b)
+        {
+            first = new MergedSpecial(a);
+            second = new MergedSpecial(b);
+        }
+
+        protected override void OnBegin()
+        {
+            first.Begin(L, Spell);
+            second.Begin(L, Spell);
+            firstOn = secondOn = true;
+            Fx.Flash(Spell.GlowColor, 0.25f);
+            Haptic(0.7f, 0.12f);
+        }
+
+        public override bool Tick(float dt)
+        {
+            // Each move reads the buttons it was given, so they take turns: press for one, run it, then the other.
+            if (firstOn && !first.Tick(dt)) { first.End(); firstOn = false; }
+            if (secondOn && !second.Tick(dt)) { second.End(); secondOn = false; }
+            return firstOn || secondOn;
+        }
+
+        public override void End()
+        {
+            if (firstOn) first.End();
+            if (secondOn) second.End();
+            firstOn = secondOn = false;
+        }
+
+        public override void OnControllerHit(ControllerColliderHit hit)
+        {
+            if (firstOn) first.OnControllerHit(hit);
+            if (secondOn) second.OnControllerHit(hit);
+        }
     }
 }
