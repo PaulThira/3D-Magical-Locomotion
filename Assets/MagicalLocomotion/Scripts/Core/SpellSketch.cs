@@ -63,7 +63,10 @@ namespace MagicalLocomotion
     [Serializable]
     public class SpellSketch
     {
-        public const float PathWorldScale = 30f;
+        /// <summary>Path units across the ground: the PATH grid (1.2 wide) is the whole 360 m map.</summary>
+        public const float PathWorldScale = 300f;
+        /// <summary>Path units upward: drawing up a little lifts you tens of metres, not hundreds.</summary>
+        public const float PathHeightScale = 40f;
         public const float LookWorldScale = 1.8f;
         public static readonly string[] ProfileNames = { "Round", "Flat", "Ribbon" };
 
@@ -110,6 +113,17 @@ namespace MagicalLocomotion
         public int TriggerMove => HasVehicle ? Vehicle : NoVehicle;
         public string TriggerName => VehicleMoves[TriggerMove];
         public string TriggerHow => VehicleHow[TriggerMove];
+
+        /// <summary>
+        /// How much of the map the PATH grid covers: 1 = the whole map, down to <see cref="MinPathScale"/> (an 18 m patch).
+        /// Saved with the sketch (older sketches load as the whole map).
+        /// </summary>
+        public float PathScale = 1f;
+        public const float MinPathScale = 0.05f;
+        /// <summary>Metres per path unit across the ground, at this sketch's scale.</summary>
+        public float PathMetres => PathWorldScale * Mathf.Clamp(PathScale, MinPathScale, 1f);
+        /// <summary>Metres per path unit upward: <see cref="PathHeightScale"/>, but never more than across (small maps stay low).</summary>
+        public float PathHeightMetres => Mathf.Min(PathHeightScale, PathMetres);
 
         public SpellSketch Clone() => JsonUtility.FromJson<SpellSketch>(JsonUtility.ToJson(this));
 
