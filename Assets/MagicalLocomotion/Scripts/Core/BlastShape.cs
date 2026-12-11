@@ -9,7 +9,7 @@ namespace MagicalLocomotion
     /// drawn rails (two-sided).
     /// </summary>
     /// <summary>
-    /// A custom spell's element colours as a gradient (first element to last, 2 or 4 of them), for the shapes
+    /// A custom spell's element colours as a gradient (first element to last, 2, 4 or 6 of them), for the shapes
     /// you ride: a vertical texture for solid shapes, a line gradient for the glowing cages.
     /// </summary>
     public static class SpellColours
@@ -19,6 +19,8 @@ namespace MagicalLocomotion
             var list = new List<Color> { ElementDatabase.Get(spell.A).Color, ElementDatabase.Get(spell.B).Color };
             if (spell.C != null) list.Add(ElementDatabase.Get(spell.C.Value).Color);
             if (spell.D != null) list.Add(ElementDatabase.Get(spell.D.Value).Color);
+            if (spell.E != null) list.Add(ElementDatabase.Get(spell.E.Value).Color);
+            if (spell.F != null) list.Add(ElementDatabase.Get(spell.F.Value).Color);
             return list.ToArray();
         }
 

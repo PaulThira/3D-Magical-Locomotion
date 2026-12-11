@@ -24,6 +24,12 @@ namespace MagicalLocomotion
         /// <summary>"speed Fire 0.85, acceleration Water 0.8, gravity Air 0.2, steadiness Earth 1.0".</summary>
         public static string StatsText(CustomSpell s)
         {
+            if (s.IsHexa)
+            {
+                var t = s.Stats;
+                return "  six-element rule: speed " + t.Speed.ToString("0.0#") + ", acceleration " + t.Acceleration.ToString("0.0#")
+                    + ", air control " + t.AirControl.ToString("0.0#") + ",\n  gravity " + t.Gravity.ToString("0.0#") + ", steadiness " + t.Steadiness.ToString("0.0#");
+            }
             var sp = ElementDatabase.Get(SpeedFrom(s));
             var ac = ElementDatabase.Get(AccelerationFrom(s));
             var gr = ElementDatabase.Get(GravityFrom(s));
@@ -88,7 +94,8 @@ namespace MagicalLocomotion
         public static MagicElement MarkElement(CustomSpell s)
         {
             foreach (var e in MarkOrder)
-                if (s.A == e || s.B == e || (s.IsQuad && (s.C.Value == e || s.D.Value == e))) return e;
+                if (s.A == e || s.B == e || (s.IsQuad && (s.C.Value == e || s.D.Value == e))
+                    || (s.IsHexa && (s.E.Value == e || s.F.Value == e))) return e;
             return s.A;
         }
 
@@ -107,7 +114,8 @@ namespace MagicalLocomotion
         public static string MarkText(MagicElement e) => Marks[(int)e];
         public static MagicElement AbilityZ(CustomSpell s) => s.B;
         public static MagicElement AbilityX(CustomSpell s) => s.IsQuad ? s.C.Value : s.A;
-        public static MagicElement Finisher(CustomSpell s) => s.IsQuad ? s.D.Value : s.B;
+        /// <summary>The last element: the 2nd, 4th or 6th.</summary>
+        public static MagicElement Finisher(CustomSpell s) => s.IsHexa ? s.F.Value : s.IsQuad ? s.D.Value : s.B;
 
         static string Name(MagicElement e) => ElementDatabase.Get(e).DisplayName;
 

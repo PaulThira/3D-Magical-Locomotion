@@ -146,6 +146,16 @@ namespace MagicalLocomotion
 
         void HandleElementSelection(float dt)
         {
+            // Single elements: right grip + trigger is the advanced move on Quest (the grip has no other job then).
+            // Two-element spells too: grip + trigger plays the ADVANCED element's move (the grip's own job in
+            // them, an ability, is only while riding the shape, when a special has the controls).
+            bool twoElements = ActiveSpell != null && !ActiveSpell.IsQuad && advancedMode != null;
+            Input.GripTriggerIsAdvanced = special == null && (ActiveSpell == null || twoElements);
+            MagicElement adv = twoElements ? advancedMode.Element : Current;
+            Input.GripTriggerMove = GripMoveFor(adv);
+            // Six-element spells read their own buttons (see MagicInput.HexPressed), except during a special.
+            Input.HexaMode = ActiveSpell != null && ActiveSpell.IsHexa && special == null;
+
             // Shift + Tab + Space: the spell's special move. It wins over Shift + Tab (the wheel, closed
             // again if it just opened) and Shift + Space (the Spell Creator, which waits a moment for Tab).
             if (Input.SpecialPressed)
@@ -163,6 +173,13 @@ namespace MagicalLocomotion
             {
                 if (ActiveSpell.HasShapeRide) { StartShapeRide(); return; }
                 if (ActiveSpell.IsQuad) { StartSpecial(); return; }
+            }
+            // A six-element spell: elements 3 and 4's advanced moves, or 5 and 6 together.
+            if (ActiveSpell != null && ActiveSpell.IsHexa && !Wheel.IsOpen && Input.HexPressed >= 3)
+            {
+                if (Input.HexPressed == 5) StartTogether();
+                else StartSlotMove(Input.HexPressed - 1);
+                return;
             }
             // A four-element spell's fixed buttons: Z / X / C for elements 2 / 3 / 4
             // (Quest: left trigger / right grip / left stick click).
@@ -222,6 +239,27 @@ namespace MagicalLocomotion
         }
 
         /// <summary>
+        /// The keys grip + trigger stands in for on Quest, so every element's advanced move is on the same buttons.
+        /// </summary>
+        MagicInput.GripMove GripMoveFor(MagicElement e)
+        {
+            switch (e)
+            {
+                case MagicElement.Nature:
+                case MagicElement.Air:
+                    return MagicInput.GripMove.Space;
+                case MagicElement.Light: // prism dash on the ground outside chrome; nuclear light in the air
+                    return Grounded && NuclearZone.At(Rig.Feet) == null ? MagicInput.GripMove.Space : MagicInput.GripMove.Tab;
+                case MagicElement.Earth: // meteor dive, in the air only
+                    return Grounded ? MagicInput.GripMove.Tab : MagicInput.GripMove.ShiftSpace;
+                case MagicElement.Darkness: // moon teleport, at night only
+                    return SunCycle.MoonUp ? MagicInput.GripMove.MoonAim : MagicInput.GripMove.Tab;
+                default:
+                    return MagicInput.GripMove.Tab;
+            }
+        }
+
+        /// <summary>
         /// Shift + Space is also Earth's meteor dive (in the air) and Darkness' moon teleport (at night):
         /// then it stays that move and does not open the Spell Creator.
         /// </summary>
@@ -275,7 +313,7 @@ namespace MagicalLocomotion
             if (advancedMode != null) { advancedMode.UseInfo(null); advancedMode.AllowAdvanced = true; }
             active.UseInfo(null);
             basicMode = advancedMode = null;
-            advancedOwns = false;
+            advancedOwns = secondOwns = false;
             castMasked = false;
 
             Current = element;
@@ -333,6 +371,7 @@ namespace MagicalLocomotion
             if (special != null || DenySwitch()) return;
 
             active.Exit();
+            secondOwns = false;
             castMasked = true; // the trigger stays quiet during the special
             special = ComboSpecials.Create(ActiveSpell);
             special.Begin(this, ActiveSpell);
@@ -345,8 +384,21 @@ namespace MagicalLocomotion
             var s = ActiveSpell;
             MagicElement e = slot == 1 ? s.B : slot == 2 ? s.C.Value : s.D.Value;
             active.Exit();
+            secondOwns = false;
             castMasked = true;
             special = ComboSpecials.SingleMove(e);
+            special.Begin(this, s);
+        }
+
+        /// <summary>A six-element spell's 5th and 6th elements: both advanced moves at the same time.</summary>
+        void StartTogether()
+        {
+            if (special != null || DenySwitch()) return;
+            var s = ActiveSpell;
+            active.Exit();
+            secondOwns = advancedOwns = false;
+            castMasked = true;
+            special = ComboSpecials.Together(s.E.Value, s.F.Value);
             special.Begin(this, s);
         }
 
@@ -357,6 +409,7 @@ namespace MagicalLocomotion
             var s = ActiveSpell;
             ElementLocomotion ride = s.Sketch.HasVehicle ? (ElementLocomotion)vehicleRide : blastRide;
             active.Exit();
+            secondOwns = false;
             castMasked = true; // the trigger's basic move waits until the ride is over
             special = new ShapeRideSpecial(ride);
             special.Begin(this, s);
@@ -380,13 +433,15 @@ namespace MagicalLocomotion
             advancedMode.UseInfo(ActiveSpell.BuildInfo(ActiveSpell.B));
             advancedMode.AllowAdvanced = !ActiveSpell.IsQuad;
             if (ActiveSpell.IsQuad)
-                foreach (var e in new[] { ActiveSpell.C.Value, ActiveSpell.D.Value })
+                foreach (var e in ActiveSpell.IsHexa
+                    ? new[] { ActiveSpell.C.Value, ActiveSpell.D.Value, ActiveSpell.E.Value, ActiveSpell.F.Value }
+                    : new[] { ActiveSpell.C.Value, ActiveSpell.D.Value })
                 {
                     // Elements 3 and 4 only ran during the special or their button: back to their own setup.
                     modes[(int)e].UseInfo(null);
                     modes[(int)e].AllowAdvanced = true;
                 }
-            advancedOwns = false;
+            advancedOwns = secondOwns = false;
             castMasked = false;
             active = basicMode;
             Mods = ActiveSpell.ModifiersFor(active.Element);
@@ -424,6 +479,7 @@ namespace MagicalLocomotion
                 // No hand-over by the element's own button: Z / X / C play the advanced moves. Tab is the
                 // wheel (a basic mode's Enter may have claimed it for its own Tab move).
                 Input.TabIsFireBomb = false;
+                if (ActiveSpell.IsHexa) UpdateSecondBasic(dt);
                 return;
             }
             ownTime += dt;
@@ -436,6 +492,38 @@ namespace MagicalLocomotion
             {
                 HandOver(false);
             }
+        }
+
+        /// <summary>True while a six-element spell's 2nd element plays its basic move (left trigger / Z).</summary>
+        bool secondOwns;
+        float secondIdle;
+
+        /// <summary>
+        /// A six-element spell's 2nd element is a second BASIC move: the left trigger (Z) hands the movement to its
+        /// mode, which reads that button as its trigger; once it is let go and the move can stop, back to the 1st.
+        /// </summary>
+        void UpdateSecondBasic(float dt)
+        {
+            ownTime += dt;
+            if (!secondOwns)
+            {
+                if (Input.SecondCastPressed && basicMode.CanExit) SwapBasic(true);
+                return;
+            }
+            secondIdle = Input.SecondCastHeld ? 0f : secondIdle + dt;
+            if (secondIdle > 0.6f && advancedMode.CanExit) SwapBasic(false);
+        }
+
+        void SwapBasic(bool toSecond)
+        {
+            active.Exit();
+            secondOwns = toSecond;
+            secondIdle = 0f;
+            active = toSecond ? advancedMode : basicMode;
+            Mods = ActiveSpell.ModifiersFor(active.Element);
+            active.Enter();
+            ownTime = 0f;
+            if (toSecond) Fx.Burst(Rig.BodyCenter, ElementDatabase.Get(advancedMode.Element), 20, 1.2f);
         }
 
         void HandOver(bool toAdvanced)
@@ -480,9 +568,10 @@ namespace MagicalLocomotion
         public Vector3 AimDir => Rig.RightAim.forward;
 
         // The trigger is off while a spell's advanced element has the controls (its basic cast belongs to the other one).
-        public bool CastHeld => Input.CastHeld && !Wheel.IsOpen && !castMasked;
-        public bool CastPressed => Input.CastPressed && !Wheel.IsOpen && !castMasked;
-        public bool CastReleased => Input.CastReleased && !castMasked;
+        // While a six-element spell's 2nd element has the movement, its basic move listens to the left trigger (Z).
+        public bool CastHeld => secondOwns ? Input.SecondCastHeld && !Wheel.IsOpen : Input.CastHeld && !Wheel.IsOpen && !castMasked;
+        public bool CastPressed => secondOwns ? Input.SecondCastPressed && !Wheel.IsOpen : Input.CastPressed && !Wheel.IsOpen && !castMasked;
+        public bool CastReleased => secondOwns ? Input.SecondCastReleased : Input.CastReleased && !castMasked;
 
         public bool AimRaycast(float maxDistance, out RaycastHit hit)
         {

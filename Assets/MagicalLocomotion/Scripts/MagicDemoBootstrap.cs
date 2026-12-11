@@ -97,10 +97,16 @@ namespace MagicalLocomotion
             volume.priority = 10f;
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             var bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(0.95f);
-            bloom.intensity.Override(0.9f);
-            bloom.scatter.Override(0.7f);
+            // Only real highlights glow: a lower threshold and wide scatter washed the pastel world out white.
+            bloom.threshold.Override(1.15f);
+            bloom.intensity.Override(0.45f);
+            bloom.scatter.Override(0.5f);
             bloom.tint.Override(new Color(1f, 0.92f, 0.97f));
+            // A little more contrast and colour, so the pastels stay clear (and read in a video).
+            var grade = profile.Add<ColorAdjustments>(true);
+            grade.contrast.Override(14f);
+            grade.saturation.Override(8f);
+            grade.postExposure.Override(-0.1f);
             var vignette = profile.Add<Vignette>(true);
             vignette.intensity.Override(0.18f);
             vignette.color.Override(new Color(0.45f, 0.3f, 0.5f));

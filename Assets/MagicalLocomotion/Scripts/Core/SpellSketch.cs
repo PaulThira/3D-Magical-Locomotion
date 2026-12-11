@@ -76,7 +76,7 @@ namespace MagicalLocomotion
         public bool HasBlast => Blast != null && Blast.Count > 0;
 
         /// <summary>
-        /// The 3D SHAPE picked in the LOOK tab (0 = none). It is part of the spell's look and also a vehicle with
+        /// The 3D SHAPE picked in the SHAPE tab (0 = none). It is part of the spell's look and also a vehicle with
         /// its own way of moving you, ridden on the trigger (see <see cref="VehicleRide"/>).
         /// </summary>
         public int Vehicle;
@@ -84,7 +84,7 @@ namespace MagicalLocomotion
         public float VehicleSize = 1f;
 
         public const int NoVehicle = 0, Ball = 1, Pod = 2, Tunnel = 3, Board = 4, Lift = 5;
-        /// <summary>The LOOK tab's 3D SHAPE buttons (None = no shape: the trigger is the basic move, or the blast ride).</summary>
+        /// <summary>The SHAPE tab's buttons (None = no shape: the trigger is the basic move, or the blast ride).</summary>
         public static readonly string[] VehicleLabels = { "None", "Sphere", "Capsule", "Tube", "Disc", "Cube" };
         public static readonly string[] VehicleShapes = { "your blast shape", "a sphere", "a capsule", "a tube", "a disc", "a cube" };
         public static readonly string[] VehicleMoves = { "Blast Ride", "Rolling Orb", "Sky Pod", "Tunnel Dash", "Hover Disc", "Cube Launch" };
@@ -168,6 +168,10 @@ namespace MagicalLocomotion
         /// <summary>A four-element spell's key (1000 and up, so it never meets a pair's).</summary>
         public static int QuadKey(MagicElement a, MagicElement b, MagicElement c, MagicElement d)
             => 1000 + (((int)a * 8 + (int)b) * 8 + (int)c) * 8 + (int)d;
+
+        /// <summary>A six-element spell's key (10000 and up, above every four-element key).</summary>
+        public static int HexKey(MagicElement a, MagicElement b, MagicElement c, MagicElement d, MagicElement e, MagicElement f)
+            => 10000 + ((((((int)a * 8 + (int)b) * 8 + (int)c) * 8 + (int)d) * 8 + (int)e) * 8 + (int)f);
 
         public static SpellSketch Get(MagicElement a, MagicElement b) => Get(PairKey(a, b));
         public static void Set(MagicElement a, MagicElement b, SpellSketch sketch) => Set(PairKey(a, b), sketch);

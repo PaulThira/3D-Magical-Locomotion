@@ -61,7 +61,7 @@ namespace MagicalLocomotion
 
         /// <summary>V's line as drawn right now: the 3D shape (or BLAST shape) ride, all elements merged; "" without one.</summary>
         string LiveShapeLine(CustomSpell spell) => !sketch.ReplacesTrigger ? ""
-            : "SHAPE  " + CustomSpell.QuadSpecialKey + ": " + sketch.TriggerName + ", " + (spell.IsQuad ? "all four" : "both")
+            : "SHAPE  " + CustomSpell.QuadSpecialKey + ": " + sketch.TriggerName + ", " + spell.AllWord
               + " elements merged - " + sketch.TriggerHow;
 
         /// <summary>What each element does in that ride (surface, Z, X, letting go), for this device.</summary>
@@ -454,9 +454,23 @@ namespace MagicalLocomotion
             blastSelected.text = HasSelection
                 ? "SELECTED: " + BlastPiece.KindNames[Mathf.Clamp(sketch.Blast[selected].Kind, 0, 6)].ToUpperInvariant()
                 : "SELECTED: none";
-            lookShapeSize.text = sketch.HasVehicle ? "size " + sketch.VehicleScale.ToString("0.0") + "x" : "";
+            lookShapeSize.text = sketch.HasVehicle ? "size " + sketch.VehicleScale.ToString("0.0") + "x" : "no shape yet";
+            if (shapeList != null)
+            {
+                var sb = new System.Text.StringBuilder();
+                for (int i = 1; i < SpellSketch.VehicleLabels.Length; i++)
+                {
+                    bool chosen = sketch.HasVehicle && sketch.Vehicle == i;
+                    sb.Append(chosen ? "> " : "   ").Append(SpellSketch.VehicleLabels[i].ToUpperInvariant()).Append(" - ")
+                      .Append(SpellSketch.VehicleMoves[i]).Append(chosen ? "  (yours)" : "").Append('\n');
+                }
+                sb.Append('\n').Append(sketch.HasVehicle
+                    ? Wrap(SpellSketch.VehicleHow[sketch.Vehicle] + ".", 50)
+                    : "None: no shape, V rides your BLAST shape if\nyou built one.");
+                shapeList.text = sb.ToString();
+            }
             blastHelp.text = (sketch.HasVehicle
-                    ? "Your LOOK has a 3D " + SpellSketch.VehicleLabels[sketch.Vehicle].ToLowerInvariant() + ": its ride\n("
+                    ? "Your SHAPE tab has a 3D " + SpellSketch.VehicleLabels[sketch.Vehicle].ToLowerInvariant() + ": its ride\n("
                         + SpellSketch.VehicleMoves[sketch.Vehicle] + ") is on V instead of this one.\n\n"
                     : "You ride standing on top of the shape, on the\ngold disc. Hold V (right stick click) to ride it\nlike a wave, all elements merged.\n\n")
                 + (player != null && player.Input.XRActive
@@ -467,26 +481,32 @@ namespace MagicalLocomotion
         // ================================================================== LOOK: 3D shapes
 
         /// <summary>
-        /// The LOOK tab's 3D SHAPE row: a sphere, capsule, tube or disc around the figure, part of the spell's
+        /// The SHAPE tab: a sphere, capsule, tube or disc around the figure, part of the spell's
         /// look. Each one is also a way to travel, on V (see <see cref="VehicleRide"/>).
         /// </summary>
         void BuildLookShapeTools()
         {
             Color ink = MagicPalette.Plum;
             lookShapeGroup = Group("Look Shapes");
-            System.Func<bool> onLook = () => tab == Tab.Look;
-            Text("Shape Label", new Vector2(1.09f, -0.23f), "3D SHAPE", 0.0062f, ink, lookShapeGroup.transform).fontStyle = FontStyle.Bold;
+            System.Func<bool> onLook = () => tab == Tab.Shape;
+            // The SHAPE tab: every 3D shape on one card, and under it what each one does.
+            Card("Shape Card", new Vector2(1.09f, ShapeCardY), new Vector2(0.96f, 0.44f), 0.05f,
+                Color.Lerp(MagicPalette.Butter, Color.white, 0.25f), -0.004f, lookShapeGroup.transform);
+            Text("Shape Label", new Vector2(1.09f, ShapeCardY + 0.17f), "3D SHAPES  -  ride one on V", 0.0078f, ink, lookShapeGroup.transform).fontStyle = FontStyle.Bold;
+            // Every shape and its ride, the chosen one marked.
+            shapeList = Text("Shape List", new Vector2(0.64f, ShapeCardY - 0.25f), "", 0.0046f, MagicPalette.Plum, lookShapeGroup.transform, TextAnchor.UpperLeft);
+            shapeList.alignment = TextAlignment.Left;
             // Two rows of three: None / Sphere / Capsule, then Tube / Disc / Cube.
-            float[] cols = { 0.79f, 1.09f, 1.39f };
+            float[] cols = { 0.78f, 1.09f, 1.40f };
             for (int i = 0; i < SpellSketch.VehicleLabels.Length; i++)
             {
                 int v = i;
-                Btn(SpellSketch.VehicleLabels[i], new Vector2(cols[i % 3], i < 3 ? -0.29f : -0.375f), new Vector2(0.28f, 0.075f), MagicPalette.Peach,
-                    () => SetVehicle(v), onLook, () => sketch.Vehicle == v || (v == 0 && !sketch.HasVehicle), 0.0055f);
+                Btn(SpellSketch.VehicleLabels[i], new Vector2(cols[i % 3], ShapeCardY + (i < 3 ? 0.075f : -0.035f)), new Vector2(0.29f, 0.1f), MagicPalette.Peach,
+                    () => SetVehicle(v), onLook, () => sketch.Vehicle == v || (v == 0 && !sketch.HasVehicle), 0.0072f);
             }
-            Btn("Smaller", new Vector2(cols[0], -0.46f), new Vector2(0.28f, 0.075f), MagicPalette.Butter, () => ResizeVehicle(1f / 1.2f), () => tab == Tab.Look && sketch.HasVehicle);
-            lookShapeSize = Text("Shape Size", new Vector2(cols[1], -0.46f), "", 0.0052f, ink, lookShapeGroup.transform);
-            Btn("Bigger", new Vector2(cols[2], -0.46f), new Vector2(0.28f, 0.075f), MagicPalette.Butter, () => ResizeVehicle(1.2f), () => tab == Tab.Look && sketch.HasVehicle);
+            Btn("Smaller", new Vector2(cols[0], ShapeCardY - 0.145f), new Vector2(0.29f, 0.08f), MagicPalette.Butter, () => ResizeVehicle(1f / 1.2f), () => tab == Tab.Shape && sketch.HasVehicle, null, 0.0062f);
+            lookShapeSize = Text("Shape Size", new Vector2(cols[1], ShapeCardY - 0.145f), "", 0.006f, ink, lookShapeGroup.transform);
+            Btn("Bigger", new Vector2(cols[2], ShapeCardY - 0.145f), new Vector2(0.29f, 0.08f), MagicPalette.Butter, () => ResizeVehicle(1.2f), () => tab == Tab.Shape && sketch.HasVehicle, null, 0.0062f);
             lookShapeGroup.SetActive(false);
         }
 
@@ -515,13 +535,22 @@ namespace MagicalLocomotion
             RefreshAll();
         }
 
+        /// <summary>The biggest shape (in metres) the stage shows at full size; bigger ones zoom the stage out.</summary>
+        const float PreviewFitMetres = 2.2f;
+
         /// <summary>The look's 3D shape around the figure in the LOOK view, at its riding size.</summary>
         void RebuildVehiclePreview()
         {
             if (vehiclePreview != null) Destroy(vehiclePreview);
             vehiclePreview = null;
+            if (lookView != null) lookView.localScale = Vector3.one * LookViewScale;
             if (lookView == null || !sketch.HasVehicle) return;
             float s = sketch.VehicleScale;
+            // A big shape (or a big size) would fill the stage, the camera ending up inside it: the stage zooms out
+            // instead, the figure and the drawn look with it, so the whole shape stays in view.
+            float biggest = sketch.Vehicle == SpellSketch.Ball ? 2.6f : sketch.Vehicle == SpellSketch.Pod ? 2f
+                : sketch.Vehicle == SpellSketch.Tunnel ? 2.8f : sketch.Vehicle == SpellSketch.Lift ? 2.2f : 1.7f;
+            lookView.localScale = Vector3.one * LookViewScale * Mathf.Min(1f, PreviewFitMetres / (biggest * s));
             vehiclePreview = new GameObject("Vehicle Preview");
             var t = vehiclePreview.transform;
             t.SetParent(lookView, false);
@@ -536,7 +565,7 @@ namespace MagicalLocomotion
                     break;
                 case SpellSketch.Tunnel:
                     // The first stretch of the tube, from your body toward where you look.
-                    PreviewPart(PrimitiveType.Cylinder, t, new Vector3(0f, 0.9f, 1.2f * s), new Vector3(2.8f * s, 1.2f * s, 2.8f * s), Quaternion.Euler(90f, 0f, 0f)); // short, so it stays in the stage
+                    PreviewPart(PrimitiveType.Cylinder, t, new Vector3(0f, 0.9f, 0.4f * s), new Vector3(2.8f * s, 0.8f * s, 2.8f * s), Quaternion.Euler(90f, 0f, 0f)); // short and centred, so it stays in the stage
                     break;
                 case SpellSketch.Lift:
                     PreviewPart(PrimitiveType.Cube, t, new Vector3(0f, 1.1f * s, 0f), new Vector3(1.8f * s, 2.2f * s, 1.8f * s), Quaternion.identity);
@@ -558,7 +587,7 @@ namespace MagicalLocomotion
         {
             if (blastView == null) return;
             blastMirrorMarker.SetActive(OnBlastTab && mirror);
-            if (lookShapeGroup != null) lookShapeGroup.SetActive(tab == Tab.Look);
+            if (lookShapeGroup != null) lookShapeGroup.SetActive(tab == Tab.Shape);
             if (riderMarkerDirty && OnBlastTab) PlaceRiderMarker();
         }
     }
